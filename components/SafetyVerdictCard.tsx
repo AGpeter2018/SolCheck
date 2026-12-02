@@ -1,0 +1,309 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Info,
+  Link2,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldQuestion,
+} from "@/components/Icons";
+import { formatUsdCompact } from "@/lib/risk-engine";
+import type { RiskSignal, TokenCheckReport } from "@/lib/types";
+import { TokenAvatar } from "./TokenAvatar";
+
+interface SafetyVerdictCardProps {
+  report: TokenCheckReport;
+}
+
+function getVerdictStyle(verdict: TokenCheckReport["verdict"]) {
+  if (verdict === "SAFE") {
+    return {
+      badge: "bg-emerald-100 text-emerald-800 border-emerald-200",
+      ring: "#10b981",
+      bgGlow: "border-emerald-200 bg-gradient-to-br from-white via-white to-emerald-50/40",
+      label: "LOOKS SAFE",
+      Icon: ShieldCheck,
+    };
+  }
+  if (verdict === "CAUTION") {
+    return {
+      badge: "bg-amber-100 text-amber-800 border-amber-200",
+      ring: "#f59e0b",
+      bgGlow: "border-amber-200 bg-gradient-to-br from-white via-white to-amber-50/40",
+      label: "USE CAUTION",
+      Icon: ShieldQuestion,
+    };
+  }
+  return {
+    badge: "bg-rose-100 text-rose-800 border-rose-200",
+    ring: "#ef4444",
+    bgGlow: "border-rose-200 bg-gradient-to-br from-white via-white to-rose-50/40",
+    label: "HIGH RISK",
+    Icon: ShieldAlert,
+  };
+}
+
+function SignalBadge({ signal }: { signal: RiskSignal }) {
+  const styles = {
+    pass: "border-emerald-200/80 bg-emerald-50/70 text-emerald-950",
+    warn: "border-amber-200/80 bg-amber-50/70 text-amber-950",
+    danger: "border-rose-200/80 bg-rose-50/70 text-rose-950",
+    info: "border-slate-200 bg-slate-50 text-slate-800",
+  }[signal.severity];
+
+  const Icon = {
+    pass: CheckCircle2,
+    warn: AlertTriangle,
+    danger: ShieldAlert,
+    info: Info,
+  }[signal.severity];
+
+  const iconColor = {
+    pass: "text-emerald-600",
+    warn: "text-amber-600",
+    danger: "text-rose-600",
+    info: "text-slate-500",
+  }[signal.severity];
+
+  return (
+    <div className={`rounded-xl border p-3.5 ${styles}`}>
+      <div className="flex items-start gap-2.5">
+        <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${iconColor}`} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider opacity-70">
+              {signal.label}
+            </span>
+          </div>
+          <p className="text-sm font-semibold mt-0.5 leading-snug">
+            {signal.headline}
+          </p>
+          <p className="text-xs opacity-80 mt-1 leading-relaxed">
+            {signal.detail}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
+  const [copiedAddr, setCopiedAddr] = useState(false);
+  const [copiedBlink, setCopiedBlink] = useState(false);
+
+  const style = getVerdictStyle(report.verdict);
+  const VerdictIcon = style.Icon;
+
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset =
+    circumference - (report.safetyScore / 100) * circumference;
+
+  const copyAddress = async () => {
+    await navigator.clipboard.writeText(report.address);
+    setCopiedAddr(true);
+    setTimeout(() => setCopiedAddr(false), 1800);
+  };
+
+  const copyBlinkUrl = async () => {
+    const origin = window.location.origin;
+    const blinkUrl = `${origin}/api/actions/check?token=${encodeURIComponent(report.address)}`;
+    await navigator.clipboard.writeText(blinkUrl);
+    setCopiedBlink(true);
+    setTimeout(() => setCopiedBlink(false), 1800);
+  };
+
+  const changePct = report.priceChange24hPct;
+  const changePositive = changePct !== null && changePct >= 0;
+
+  return (
+    <section
+      className={`rounded-2xl border p-5 sm:p-6 shadow-sm transition-colors ${style.bgGlow}`}
+    >
+      {/* Top Row: Token Identity + Score Gauge */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="flex items-start gap-4 min-w-0">
+          <TokenAvatar src={report.imageUrl} symbol={report.symbol} size="lg" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
+                {report.name}
+              </h2>
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 font-mono">
+                {report.symbol}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${style.badge}`}
+              >
+                <VerdictIcon className="h-3.5 w-3.5" />
+                {style.label}
+              </span>
+            </div>
+
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <button
+                type="button"
+                onClick={copyAddress}
+                className="inline-flex items-center gap-1.5 rounded-md bg-white/80 border border-slate-200 px-2 py-1 font-mono text-slate-600 hover:bg-slate-50 cursor-pointer"
+                title="Copy token mint address"
+              >
+                <span>
+                  {report.address.slice(0, 6)}...{report.address.slice(-6)}
+                </span>
+                {copiedAddr ? (
+                  <Check className="h-3 w-3 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+              </button>
+
+              <a
+                href={`https://solscan.io/token/${report.address}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 hover:text-slate-800 underline decoration-slate-300 underline-offset-2"
+              >
+                Solscan
+                <ExternalLink className="h-3 w-3" />
+              </a>
+
+              <button
+                type="button"
+                onClick={copyBlinkUrl}
+                className="inline-flex items-center gap-1 rounded-md bg-white/80 border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                title="Copy Solana Action / Blink URL"
+              >
+                <Link2 className="h-3 w-3" />
+                <span>{copiedBlink ? "Blink URL Copied!" : "Copy Blink URL"}</span>
+              </button>
+            </div>
+
+            <p className="mt-3 text-sm text-slate-700 leading-relaxed max-w-2xl">
+              {report.verdictSummary}
+            </p>
+          </div>
+        </div>
+
+        {/* Circular Score Ring */}
+        <div className="flex items-center gap-4 self-start md:self-center shrink-0 rounded-2xl bg-white border border-slate-200/90 px-4 py-3 shadow-xs">
+          <div className="relative h-20 w-20 flex items-center justify-center">
+            <svg className="h-20 w-20 -rotate-90" viewBox="0 0 96 96">
+              <circle
+                cx="48"
+                cy="48"
+                r={radius}
+                stroke="#e2e8f0"
+                strokeWidth="8"
+                fill="none"
+              />
+              <circle
+                cx="48"
+                cy="48"
+                r={radius}
+                stroke={style.ring}
+                strokeWidth="8"
+                strokeLinecap="round"
+                fill="none"
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                className="transition-all duration-700 ease-out"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-xl font-extrabold text-slate-900 leading-none">
+                {report.safetyScore}
+              </span>
+              <span className="text-[10px] font-medium text-slate-400 mt-0.5">
+                / 100
+              </span>
+            </div>
+          </div>
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Safety Score
+            </div>
+            <div className="text-sm font-bold text-slate-900 mt-0.5">
+              {report.verdict === "SAFE"
+                ? "Low Risk Profile"
+                : report.verdict === "CAUTION"
+                  ? "Moderate Risk"
+                  : "High Risk Signals"}
+            </div>
+            {report.gtScore !== null && (
+              <div className="text-xs text-slate-500 mt-1">
+                CoinGecko GT: <span className="font-semibold">{report.gtScore.toFixed(0)}/100</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Key Metrics Strip */}
+      <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="rounded-xl bg-white/90 border border-slate-200/80 px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-slate-500">Token Price</div>
+          <div className="mt-0.5 flex items-baseline gap-2">
+            <span className="text-base font-bold text-slate-900 font-mono">
+              {formatUsdCompact(report.priceUsd)}
+            </span>
+            {changePct !== null && (
+              <span
+                className={`text-xs font-semibold ${
+                  changePositive ? "text-emerald-600" : "text-rose-600"
+                }`}
+              >
+                {changePositive ? "+" : ""}
+                {changePct.toFixed(2)}%
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white/90 border border-slate-200/80 px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-slate-500">
+            Total Liquidity
+          </div>
+          <div className="mt-0.5 text-base font-bold text-slate-900 font-mono">
+            {formatUsdCompact(report.totalReserveUsd)}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white/90 border border-slate-200/80 px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-slate-500">
+            24h Volume
+          </div>
+          <div className="mt-0.5 text-base font-bold text-slate-900 font-mono">
+            {formatUsdCompact(report.volume24hUsd)}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white/90 border border-slate-200/80 px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-slate-500">
+            FDV / Market Cap
+          </div>
+          <div className="mt-0.5 text-base font-bold text-slate-900 font-mono">
+            {formatUsdCompact(report.marketCapUsd ?? report.fdvUsd)}
+          </div>
+        </div>
+      </div>
+
+      {/* Plain-English Signals Grid */}
+      <div className="mt-5">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+          Plain-English Safety Breakdown
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {report.signals.map((signal) => (
+            <SignalBadge key={signal.id} signal={signal} />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
