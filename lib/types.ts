@@ -69,6 +69,22 @@ export interface CopycatWarning {
   reason: string;
 }
 
+export interface PriceTrendPoint {
+  timestamp: number;
+  close: number;
+  volume: number;
+}
+
+export interface PriceTrendSummary {
+  timeframeLabel: string;
+  changePct: number;
+  highUsd: number;
+  lowUsd: number;
+  drawdownFromHighPct: number;
+  headline: string;
+  points: PriceTrendPoint[];
+}
+
 export interface TokenCheckReport {
   address: string;
   name: string;
@@ -97,6 +113,7 @@ export interface TokenCheckReport {
   pools: PoolSummary[];
   holders: HolderDistribution;
   tradeFlow: TradeFlowSummary;
+  priceTrend: PriceTrendSummary | null;
   apiMode: "analyst" | "demo";
   analystDataAvailable: boolean;
   checkedAt: string;

@@ -4,6 +4,8 @@ import type {
   HolderDistribution,
   HolderEntry,
   PoolSummary,
+  PriceTrendPoint,
+  PriceTrendSummary,
   TokenCheckReport,
   TokenSearchResult,
   TradeFlowSummary,
@@ -488,42 +490,112 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     (typeof infoAttr.symbol === "string" && infoAttr.symbol) ||
     "SPL";
 
-  // Copycat / impersonation check against canonical mints & higher-liquidity matches
-  let copycatWarning: CopycatWarning | null = null;
-  const upperSymbol = tokenSymbol.trim().toUpperCase();
-  const knownCanonical = CANONICAL_SOLANA_MINTS[upperSymbol];
+  const copycatPromise = (async (): Promise<CopycatWarning | null> => {
+    const upperSymbol = tokenSymbol.trim().toUpperCase();
+    const knownCanonical = CANONICAL_SOLANA_MINTS[upperSymbol];
 
-  if (knownCanonical && knownCanonical.address !== cleanAddress) {
-    copycatWarning = {
-      canonicalAddress: knownCanonical.address,
-      canonicalName: knownCanonical.name,
-      canonicalSymbol: knownCanonical.symbol,
-      canonicalReserveUsd: null,
-      reason: `This mint uses the ticker "${tokenSymbol}", which belongs to the verified ${knownCanonical.name} token on Solana. Verify the mint address carefully—this could be an impersonator.`,
-    };
-  } else if (upperSymbol.length >= 2 && upperSymbol !== "SPL") {
-    try {
-      const peers = await searchSolanaTokens(tokenSymbol);
-      const strongerMatch = peers.find(
-        (p) =>
-          p.address !== cleanAddress &&
-          p.symbol.trim().toUpperCase() === upperSymbol &&
-          (p.reserveUsd ?? 0) >= Math.max(totalReserveUsd * 3, 50_000) &&
-          (p.reserveUsd ?? 0) > totalReserveUsd
-      );
-      if (strongerMatch) {
-        copycatWarning = {
-          canonicalAddress: strongerMatch.address,
-          canonicalName: strongerMatch.name,
-          canonicalSymbol: strongerMatch.symbol,
-          canonicalReserveUsd: strongerMatch.reserveUsd,
-          reason: `Another Solana token with the symbol "${strongerMatch.symbol}" (${strongerMatch.name}) has significantly deeper liquidity. Make sure this isn't a copycat mint.`,
-        };
-      }
-    } catch {
-      // Do not fail token report if peer symbol search is rate-limited
+    if (knownCanonical && knownCanonical.address !== cleanAddress) {
+      return {
+        canonicalAddress: knownCanonical.address,
+        canonicalName: knownCanonical.name,
+        canonicalSymbol: knownCanonical.symbol,
+        canonicalReserveUsd: null,
+        reason: `This mint uses the ticker "${tokenSymbol}", which belongs to the verified ${knownCanonical.name} token on Solana. Verify the mint address carefully—this could be an impersonator.`,
+      };
     }
-  }
+
+    if (upperSymbol.length >= 2 && upperSymbol !== "SPL") {
+      try {
+        const peers = await searchSolanaTokens(tokenSymbol);
+        const strongerMatch = peers.find(
+          (p) =>
+            p.address !== cleanAddress &&
+            p.symbol.trim().toUpperCase() === upperSymbol &&
+            (p.reserveUsd ?? 0) >= Math.max(totalReserveUsd * 3, 50_000) &&
+            (p.reserveUsd ?? 0) > totalReserveUsd
+        );
+        if (strongerMatch) {
+          return {
+            canonicalAddress: strongerMatch.address,
+            canonicalName: strongerMatch.name,
+            canonicalSymbol: strongerMatch.symbol,
+            canonicalReserveUsd: strongerMatch.reserveUsd,
+            reason: `Another Solana token with the symbol "${strongerMatch.symbol}" (${strongerMatch.name}) has significantly deeper liquidity. Make sure this isn't a copycat mint.`,
+          };
+        }
+      } catch {
+        // Do not fail token report if peer symbol search is rate-limited
+      }
+    }
+
+    return null;
+  })();
+
+  const priceTrendPromise = (async (): Promise<PriceTrendSummary | null> => {
+    const topPoolAddr = pools[0]?.address;
+    if (!topPoolAddr) return null;
+
+    try {
+      const ohlcvRaw = await cgFetch<{
+        data?: {
+          attributes?: {
+            ohlcv_list?: Array<[number, number, number, number, number, number]>;
+          };
+        };
+      }>(
+        `/onchain/networks/solana/pools/${encodeURIComponent(topPoolAddr)}/ohlcv/hour?aggregate=4&limit=42`
+      );
+
+      const rawList = ohlcvRaw.data?.attributes?.ohlcv_list ?? [];
+      const points: PriceTrendPoint[] = rawList
+        .filter((row) => Array.isArray(row) && row.length >= 6 && Number.isFinite(row[4]))
+        .map((row) => ({
+          timestamp: Number(row[0]),
+          close: Number(row[4]),
+          volume: Number(row[5]) || 0,
+        }))
+        .sort((a, b) => a.timestamp - b.timestamp);
+
+      if (points.length < 2) return null;
+
+      const firstClose = points[0].close;
+      const lastClose = points[points.length - 1].close;
+      const highUsd = Math.max(...points.map((p) => p.close));
+      const lowUsd = Math.min(...points.map((p) => p.close));
+      const changePct =
+        firstClose > 0 ? ((lastClose - firstClose) / firstClose) * 100 : 0;
+      const drawdownFromHighPct =
+        highUsd > 0 ? ((lastClose - highUsd) / highUsd) * 100 : 0;
+
+      let headline = `Trading near ${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}% over the past 7 days.`;
+      if (drawdownFromHighPct <= -50) {
+        headline = `Down ${Math.abs(drawdownFromHighPct).toFixed(0)}% from its 7-day peak — steep post-spike pullback.`;
+      } else if (changePct >= 15) {
+        headline = `Strong upward trend (+${changePct.toFixed(1)}% over 7 days) from recent lows.`;
+      } else if (changePct <= -15) {
+        headline = `Trending down (${changePct.toFixed(1)}% over 7 days); watch for continued selling.`;
+      } else {
+        headline = `Relatively steady 7-day range (${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}%).`;
+      }
+
+      return {
+        timeframeLabel: "7-Day",
+        changePct,
+        highUsd,
+        lowUsd,
+        drawdownFromHighPct,
+        headline,
+        points,
+      };
+    } catch {
+      return null;
+    }
+  })();
+
+  const [copycatWarning, priceTrend] = await Promise.all([
+    copycatPromise,
+    priceTrendPromise,
+  ]);
 
   const risk = computeRiskAssessment({
     totalReserveUsd,
@@ -572,6 +644,7 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     pools,
     holders,
     tradeFlow,
+    priceTrend,
     apiMode: cfg.mode,
     analystDataAvailable:
       holdersRes.status === "fulfilled" || tradesRes.status === "fulfilled",

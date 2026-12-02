@@ -16,6 +16,7 @@ import {
 } from "@/components/Icons";
 import { formatUsdCompact } from "@/lib/risk-engine";
 import type { RiskSignal, TokenCheckReport } from "@/lib/types";
+import { PriceTrendChart } from "./PriceTrendChart";
 import { TokenAvatar } from "./TokenAvatar";
 
 interface SafetyVerdictCardProps {
@@ -320,6 +321,11 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
           </div>
         </div>
       </div>
+
+      {/* 7-Day Pool OHLCV Price Trend Sparkline */}
+      {report.priceTrend && (
+        <PriceTrendChart trend={report.priceTrend} symbol={report.symbol} />
+      )}
 
       {/* Plain-English Signals Grid */}
       <div className="mt-5">

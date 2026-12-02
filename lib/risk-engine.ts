@@ -299,6 +299,17 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       detail: input.copycatWarning.reason,
       impactScore: -25,
     });
+  } else {
+    signals.push({
+      id: "copycat-check",
+      category: "metadata",
+      label: "Impersonation Check",
+      severity: "pass",
+      headline: "No higher-liquidity copycat found",
+      detail:
+        "No competing Solana token sharing this symbol holds significantly deeper DEX liquidity.",
+      impactScore: 0,
+    });
   }
 
   const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
