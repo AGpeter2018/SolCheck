@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Check,
@@ -243,6 +244,33 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
           </div>
         </div>
       </div>
+
+      {/* Copycat / Impersonation Warning Banner */}
+      {report.copycatWarning && (
+        <div className="mt-5 rounded-xl border border-rose-300 bg-rose-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-rose-800">
+                Possible Fake / Copycat Token Detected
+              </div>
+              <p className="text-xs sm:text-sm text-rose-900 mt-0.5 leading-relaxed">
+                {report.copycatWarning.reason}
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/token/${encodeURIComponent(report.copycatWarning.canonicalAddress)}`}
+            className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 shrink-0 transition-colors"
+          >
+            Inspect Canonical {report.copycatWarning.canonicalSymbol}
+            {report.copycatWarning.canonicalReserveUsd !== null
+              ? ` (${formatUsdCompact(report.copycatWarning.canonicalReserveUsd)} liq)`
+              : ""}{" "}
+            →
+          </Link>
+        </div>
+      )}
 
       {/* Key Metrics Strip */}
       <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">

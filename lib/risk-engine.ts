@@ -1,6 +1,7 @@
 import { formatUsdCompact } from "./client-utils";
 export { formatUsdCompact };
 import type {
+  CopycatWarning,
   HolderDistribution,
   PoolSummary,
   RiskSignal,
@@ -20,6 +21,7 @@ export interface RawRiskInputs {
   holders: HolderDistribution;
   tradeFlow: TradeFlowSummary;
   hasWebsitesOrSocials: boolean;
+  copycatWarning?: CopycatWarning | null;
 }
 
 export function computeRiskAssessment(input: RawRiskInputs): {
@@ -286,11 +288,26 @@ export function computeRiskAssessment(input: RawRiskInputs): {
     });
   }
 
+  if (input.copycatWarning) {
+    score -= 25;
+    signals.unshift({
+      id: "copycat-check",
+      category: "metadata",
+      label: "Impersonation Check",
+      severity: "danger",
+      headline: `Possible copycat of ${input.copycatWarning.canonicalName} (${input.copycatWarning.canonicalSymbol})`,
+      detail: input.copycatWarning.reason,
+      impactScore: -25,
+    });
+  }
+
   const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
 
   let verdict: SafetyVerdict = "SAFE";
   const hasCriticalAuthorityRisk =
-    input.mintAuthorityActive === true || input.freezeAuthorityActive === true;
+    input.mintAuthorityActive === true ||
+    input.freezeAuthorityActive === true ||
+    Boolean(input.copycatWarning);
 
   if (clampedScore < 45 || (hasCriticalAuthorityRisk && clampedScore < 65)) {
     verdict = "HIGH_RISK";

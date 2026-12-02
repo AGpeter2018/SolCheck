@@ -1,5 +1,6 @@
 import { computeRiskAssessment } from "./risk-engine";
 import type {
+  CopycatWarning,
   HolderDistribution,
   HolderEntry,
   PoolSummary,
@@ -7,6 +8,52 @@ import type {
   TokenSearchResult,
   TradeFlowSummary,
 } from "./types";
+
+const CANONICAL_SOLANA_MINTS: Record<
+  string,
+  { address: string; name: string; symbol: string }
+> = {
+  SOL: {
+    address: "So11111111111111111111111111111111111111112",
+    name: "Wrapped SOL",
+    symbol: "SOL",
+  },
+  USDC: {
+    address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    name: "USD Coin",
+    symbol: "USDC",
+  },
+  USDT: {
+    address: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+    name: "Tether USD",
+    symbol: "USDT",
+  },
+  JUP: {
+    address: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    name: "Jupiter",
+    symbol: "JUP",
+  },
+  BONK: {
+    address: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    name: "Bonk",
+    symbol: "BONK",
+  },
+  WIF: {
+    address: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    name: "dogwifhat",
+    symbol: "WIF",
+  },
+  PYTH: {
+    address: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+    name: "Pyth Network",
+    symbol: "PYTH",
+  },
+  RAY: {
+    address: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+    name: "Raydium",
+    symbol: "RAY",
+  },
+};
 
 const PRO_BASE = "https://pro-api.coingecko.com/api/v3";
 const DEMO_BASE = "https://api.coingecko.com/api/v3";
@@ -201,15 +248,19 @@ export async function searchSolanaTokens(query: string): Promise<TokenSearchResu
       poolAddress: pool.attributes?.address ?? null,
     });
 
-    if (results.length >= 8) break;
+    if (results.length >= 12) break;
   }
 
+  // Sort highest-liquidity pools first so authentic tokens lead search results
+  results.sort((a, b) => (b.reserveUsd ?? 0) - (a.reserveUsd ?? 0));
+  const trimmed = results.slice(0, 8);
+
   searchCache.set(clean.toLowerCase(), {
-    value: results,
+    value: trimmed,
     expiresAt: Date.now() + CACHE_TTL_MS,
   });
 
-  return results;
+  return trimmed;
 }
 
 export async function fetchSolanaTokenReport(address: string): Promise<TokenCheckReport> {
@@ -428,6 +479,52 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
   const priceChange24hPct = pools[0]?.priceChange24hPct ?? null;
   const gtScore = toNumber(infoAttr.gt_score);
 
+  const tokenName =
+    (typeof tokenAttr.name === "string" && tokenAttr.name) ||
+    (typeof infoAttr.name === "string" && infoAttr.name) ||
+    "Unknown Token";
+  const tokenSymbol =
+    (typeof tokenAttr.symbol === "string" && tokenAttr.symbol) ||
+    (typeof infoAttr.symbol === "string" && infoAttr.symbol) ||
+    "SPL";
+
+  // Copycat / impersonation check against canonical mints & higher-liquidity matches
+  let copycatWarning: CopycatWarning | null = null;
+  const upperSymbol = tokenSymbol.trim().toUpperCase();
+  const knownCanonical = CANONICAL_SOLANA_MINTS[upperSymbol];
+
+  if (knownCanonical && knownCanonical.address !== cleanAddress) {
+    copycatWarning = {
+      canonicalAddress: knownCanonical.address,
+      canonicalName: knownCanonical.name,
+      canonicalSymbol: knownCanonical.symbol,
+      canonicalReserveUsd: null,
+      reason: `This mint uses the ticker "${tokenSymbol}", which belongs to the verified ${knownCanonical.name} token on Solana. Verify the mint address carefully—this could be an impersonator.`,
+    };
+  } else if (upperSymbol.length >= 2 && upperSymbol !== "SPL") {
+    try {
+      const peers = await searchSolanaTokens(tokenSymbol);
+      const strongerMatch = peers.find(
+        (p) =>
+          p.address !== cleanAddress &&
+          p.symbol.trim().toUpperCase() === upperSymbol &&
+          (p.reserveUsd ?? 0) >= Math.max(totalReserveUsd * 3, 50_000) &&
+          (p.reserveUsd ?? 0) > totalReserveUsd
+      );
+      if (strongerMatch) {
+        copycatWarning = {
+          canonicalAddress: strongerMatch.address,
+          canonicalName: strongerMatch.name,
+          canonicalSymbol: strongerMatch.symbol,
+          canonicalReserveUsd: strongerMatch.reserveUsd,
+          reason: `Another Solana token with the symbol "${strongerMatch.symbol}" (${strongerMatch.name}) has significantly deeper liquidity. Make sure this isn't a copycat mint.`,
+        };
+      }
+    } catch {
+      // Do not fail token report if peer symbol search is rate-limited
+    }
+  }
+
   const risk = computeRiskAssessment({
     totalReserveUsd,
     volume24hUsd,
@@ -440,18 +537,13 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     tradeFlow,
     hasWebsitesOrSocials:
       websites.length > 0 || twitterHandle !== null || telegramHandle !== null,
+    copycatWarning,
   });
 
   const report: TokenCheckReport = {
     address: cleanAddress,
-    name:
-      (typeof tokenAttr.name === "string" && tokenAttr.name) ||
-      (typeof infoAttr.name === "string" && infoAttr.name) ||
-      "Unknown Token",
-    symbol:
-      (typeof tokenAttr.symbol === "string" && tokenAttr.symbol) ||
-      (typeof infoAttr.symbol === "string" && infoAttr.symbol) ||
-      "SPL",
+    name: tokenName,
+    symbol: tokenSymbol,
     imageUrl:
       (typeof infoAttr.image_url === "string" && infoAttr.image_url) ||
       (typeof tokenAttr.image_url === "string" && tokenAttr.image_url) ||
@@ -472,6 +564,7 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     websites,
     twitterHandle,
     telegramHandle,
+    copycatWarning,
     verdict: risk.verdict,
     safetyScore: risk.safetyScore,
     verdictSummary: risk.verdictSummary,

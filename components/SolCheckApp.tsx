@@ -242,7 +242,7 @@ export function SolCheckApp({ initialTokenAddress }: SolCheckAppProps) {
               Select a Matching Solana Token
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {searchResults.map((token) => (
+              {searchResults.map((token, idx) => (
                 <Link
                   key={token.address}
                   href={`/token/${encodeURIComponent(token.address)}`}
@@ -251,11 +251,16 @@ export function SolCheckApp({ initialTokenAddress }: SolCheckAppProps) {
                   <div className="flex items-center gap-3 min-w-0">
                     <TokenAvatar src={token.imageUrl} symbol={token.symbol} size="sm" />
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-slate-900 truncate">
-                        {token.name}{" "}
+                      <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900 truncate">
+                        <span className="truncate">{token.name}</span>
                         <span className="font-mono text-xs text-slate-500">
                           {token.symbol}
                         </span>
+                        {idx === 0 && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
+                            Top Liquidity
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] font-mono text-slate-400 truncate">
                         {token.address}

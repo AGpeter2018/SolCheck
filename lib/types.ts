@@ -61,6 +61,14 @@ export interface SwapSimulation {
   plainEnglish: string;
 }
 
+export interface CopycatWarning {
+  canonicalAddress: string;
+  canonicalName: string;
+  canonicalSymbol: string;
+  canonicalReserveUsd: number | null;
+  reason: string;
+}
+
 export interface TokenCheckReport {
   address: string;
   name: string;
@@ -81,6 +89,7 @@ export interface TokenCheckReport {
   websites: string[];
   twitterHandle: string | null;
   telegramHandle: string | null;
+  copycatWarning: CopycatWarning | null;
   verdict: SafetyVerdict;
   safetyScore: number;
   verdictSummary: string;
