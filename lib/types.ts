@@ -125,3 +125,21 @@ export interface WalletScanResult {
   holdings: WalletHolding[];
   scannedAt: string;
 }
+
+export interface JupiterQuoteCheck {
+  outputMint: string;
+  usdAmount: number;
+  noRoute: boolean;
+  sameAsset?: boolean;
+  tokensOut: number | null;
+  impliedPriceUsd: number | null;
+  coingeckoPriceUsd: number | null;
+  priceGapPct: number | null;
+  jupiterPriceImpactPct: number | null;
+  routeLabels: string[];
+  guardStatus: "ALIGNED" | "CAUTION" | "BLOCKED_WARNING";
+  guardHeadline: string;
+  guardDetail: string;
+  jupiterSwapUrl: string;
+  error?: string;
+}
