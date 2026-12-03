@@ -10,6 +10,39 @@ import type {
   TradeFlowSummary,
 } from "./types";
 
+export function parseBoolAuthority(val: unknown): boolean | null {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "string") {
+    const normalized = val.trim().toLowerCase();
+    if (
+      normalized === "" ||
+      normalized === "no" ||
+      normalized === "false" ||
+      normalized === "0" ||
+      normalized === "null" ||
+      normalized === "none" ||
+      normalized === "revoked" ||
+      normalized === "disabled" ||
+      normalized === "renounced"
+    ) {
+      return false;
+    }
+    if (
+      normalized === "yes" ||
+      normalized === "true" ||
+      normalized === "1" ||
+      normalized === "enabled" ||
+      normalized === "active" ||
+      /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(val.trim())
+    ) {
+      return true;
+    }
+    return null;
+  }
+  if (val === null) return false;
+  return null;
+}
+
 export interface RawRiskInputs {
   totalReserveUsd: number;
   volume24hUsd: number | null;

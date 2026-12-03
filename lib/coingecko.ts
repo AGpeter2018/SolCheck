@@ -1,4 +1,4 @@
-import { computeRiskAssessment } from "./risk-engine";
+import { computeRiskAssessment, parseBoolAuthority } from "./risk-engine";
 import type {
   CopycatWarning,
   HolderDistribution,
@@ -158,19 +158,6 @@ function toNumber(val: unknown): number | null {
     const parsed = Number(val);
     return Number.isFinite(parsed) ? parsed : null;
   }
-  return null;
-}
-
-function parseBoolAuthority(val: unknown): boolean | null {
-  if (typeof val === "boolean") return val;
-  if (typeof val === "string") {
-    const normalized = val.trim().toLowerCase();
-    if (normalized === "" || normalized === "null" || normalized === "none" || normalized === "revoked" || normalized === "disabled") {
-      return false;
-    }
-    return true;
-  }
-  if (val === null) return false;
   return null;
 }
 

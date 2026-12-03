@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeRiskAssessment, simulateSwapImpact } from "../lib/risk-engine";
+import { computeRiskAssessment, parseBoolAuthority, simulateSwapImpact } from "../lib/risk-engine";
 import type { HolderDistribution, PoolSummary, TradeFlowSummary } from "../lib/types";
 
 const healthyPool: PoolSummary = {
@@ -107,4 +107,18 @@ test("simulateSwapImpact classifies pool depth tiers accurately", () => {
   assert.equal(simulateSwapImpact(500, 50_000).riskLabel, "Moderate Slippage");
   assert.equal(simulateSwapImpact(5_000, 50_000).riskLabel, "High Slippage");
   assert.equal(simulateSwapImpact(100, 0).riskLabel, "Illiquid");
+});
+
+test("parseBoolAuthority handles CoinGecko authority strings accurately", () => {
+  assert.equal(parseBoolAuthority("no"), false);
+  assert.equal(parseBoolAuthority("false"), false);
+  assert.equal(parseBoolAuthority("revoked"), false);
+  assert.equal(parseBoolAuthority(null), false);
+  assert.equal(parseBoolAuthority("yes"), true);
+  assert.equal(parseBoolAuthority("true"), true);
+  assert.equal(
+    parseBoolAuthority("JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"),
+    true
+  );
+  assert.equal(parseBoolAuthority(undefined), null);
 });

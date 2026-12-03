@@ -8,11 +8,17 @@ Instead of overwhelming everyday users with 10-tab trading terminals, SolCheck t
 
 ## Screenshots
 
-> Add 2–4 screenshots or GIFs of the live deployed app in `public/screenshots/` and link them here before submitting:
-> - `Token Safety Report & 3-Second Beginner Strip`
-> - `Live Jupiter Quote vs. CoinGecko Price Guard & 7d OHLCV Sparkline`
-> - `Copycat / Impersonation Warning & Wallet Audit (/wallet)`
-> - `Interactive Solana Blink Preview Modal`
+### 1. Token Safety Score, 3-Second Beginner Strip & Action Briefing
+![SolCheck Token Safety Verdict and Beginner Briefing](./public/images/photo_2026-12-03_22-53-24.jpg)
+
+### 2. Plain-English Safety Breakdown (Authorities, Liquidity, Holders & Order Flow)
+![SolCheck Plain-English Safety Breakdown](./public/images/photo_2026-12-03_22-53-29.jpg)
+
+### 3. Before You Swap — Price & Slippage Guard with Live Jupiter Route Check
+![SolCheck Before You Swap and Live Jupiter Quote Guard](./public/images/photo_2026-12-03_22-53-35.jpg)
+
+### 4. Interactive Solana Blink Preview & Action JSON
+![SolCheck Live Solana Blink Preview Modal](./public/images/photo_2026-12-03_22-53-42.jpg)
 
 ---
 

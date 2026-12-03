@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         type: "action",
-        icon: `${appBase}/favicon.ico`,
+        icon: `${appBase}/icon.svg`,
         title: "SolCheck — Pre-Swap Token Safety Guard",
         description:
           "Enter any Solana token mint address to inspect liquidity, creator authorities, and holder risk powered by CoinGecko API.",
@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         type: "action",
-        icon: report.imageUrl || `${appBase}/favicon.ico`,
+        icon: report.imageUrl || `${appBase}/icon.svg`,
         title: `${report.name} (${report.symbol}) — ${verdictLabel} (${report.safetyScore}/100)`,
         description: `Price: ${formatUsdCompact(report.priceUsd)} | Liquidity: ${formatUsdCompact(report.totalReserveUsd)}. ${report.verdictSummary} Powered by CoinGecko API.`,
         label: `Check Another Token`,
@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         type: "action",
-        icon: `${appBase}/favicon.ico`,
+        icon: `${appBase}/icon.svg`,
         title: "SolCheck — Solana Token Safety Check",
         description:
           "Paste a Solana token mint address to run an instant CoinGecko liquidity and security check.",
@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         type: "completed",
-        icon: report.imageUrl || `${appBase}/favicon.ico`,
+        icon: report.imageUrl || `${appBase}/icon.svg`,
         title: `${report.symbol}: ${report.verdict} (${report.safetyScore}/100)`,
         description: `${report.verdictSummary} Liquidity: ${formatUsdCompact(report.totalReserveUsd)}. View full breakdown at ${appBase}/?token=${report.address}`,
       },
