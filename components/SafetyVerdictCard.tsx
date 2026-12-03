@@ -8,14 +8,17 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
   Info,
   Link2,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   ShieldQuestion,
 } from "@/components/Icons";
 import { formatUsdCompact } from "@/lib/risk-engine";
 import type { RiskSignal, TokenCheckReport } from "@/lib/types";
+import { BlinkPreviewModal } from "./BlinkPreviewModal";
 import { PriceTrendChart } from "./PriceTrendChart";
 import { TokenAvatar } from "./TokenAvatar";
 
@@ -98,6 +101,7 @@ function SignalBadge({ signal }: { signal: RiskSignal }) {
 export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [copiedBlink, setCopiedBlink] = useState(false);
+  const [showBlinkModal, setShowBlinkModal] = useState(false);
 
   const style = getVerdictStyle(report.verdict);
   const VerdictIcon = style.Icon;
@@ -119,6 +123,19 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
     await navigator.clipboard.writeText(blinkUrl);
     setCopiedBlink(true);
     setTimeout(() => setCopiedBlink(false), 1800);
+  };
+
+  const shareOnX = () => {
+    const tokenUrl = `${window.location.origin}/token/${encodeURIComponent(report.address)}`;
+    const text = [
+      `Checked $${report.symbol} on SolCheck before swapping:`,
+      `• Safety Score: ${report.safetyScore}/100 (${style.label})`,
+      `• Liquidity: ${formatUsdCompact(report.totalReserveUsd)}`,
+      ``,
+      `Data powered by @coingecko_api`,
+    ].join("\n");
+    const intentUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(tokenUrl)}`;
+    window.open(intentUrl, "_blank", "noopener,noreferrer");
   };
 
   const changePct = report.priceChange24hPct;
@@ -183,6 +200,24 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
               >
                 <Link2 className="h-3 w-3" />
                 <span>{copiedBlink ? "Blink URL Copied!" : "Copy Blink URL"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowBlinkModal(true)}
+                className="inline-flex items-center gap-1 rounded-md bg-white/80 border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <Eye className="h-3 w-3" />
+                <span>Preview Blink</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={shareOnX}
+                className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <Share2 className="h-3 w-3" />
+                <span>Share on X</span>
               </button>
             </div>
 
@@ -338,6 +373,14 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
           ))}
         </div>
       </div>
+
+      {showBlinkModal && (
+        <BlinkPreviewModal
+          tokenAddress={report.address}
+          tokenSymbol={report.symbol}
+          onClose={() => setShowBlinkModal(false)}
+        />
+      )}
     </section>
   );
 }
