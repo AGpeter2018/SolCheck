@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "outDir": ".test-dist",
+    "rootDir": "."
+  },
+  "include": ["lib/client-utils.ts", "lib/types.ts", "lib/risk-engine.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", ".next"]
+}

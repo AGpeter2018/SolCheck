@@ -233,6 +233,22 @@ export function Sparkles(props: IconProps) {
   );
 }
 
+export function BrainCircuit(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M12 18V5" />
+      <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" />
+      <path d="M17.6 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.6 1.5" />
+      <path d="M18 18a4 4 0 0 0 2-7.46 4 4 0 0 0-2.5-5.42" />
+      <path d="M6 18a4 4 0 0 1-2-7.46 4 4 0 0 1 2.5-5.42" />
+      <path d="M20 14h2" />
+      <path d="M2 14h2" />
+      <circle cx="21" cy="14" r="1" />
+      <circle cx="3" cy="14" r="1" />
+    </IconBase>
+  );
+}
+
 export function X(props: IconProps) {
   return (
     <IconBase {...props}>

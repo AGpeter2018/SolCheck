@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { computeRiskAssessment, simulateSwapImpact } from "../lib/risk-engine";
+import type { HolderDistribution, PoolSummary, TradeFlowSummary } from "../lib/types";
+
+const healthyPool: PoolSummary = {
+  address: "pool111111111111111111111111111111111111111",
+  name: "JUP / USDC",
+  dex: "raydium",
+  reserveUsd: 1_200_000,
+  volume24hUsd: 850_000,
+  priceChange24hPct: 4.5,
+  createdAt: "2024-01-31T00:00:00Z",
+  ageDays: 300,
+  buys24h: 1200,
+  sells24h: 950,
+};
+
+const distributedHolders: HolderDistribution = {
+  holderCount: 45_000,
+  top10Pct: 22.4,
+  top11To20Pct: 8.1,
+  top21To40Pct: 9.5,
+  restPct: 60.0,
+  topHolders: [],
+};
+
+const balancedFlow: TradeFlowSummary = {
+  sampleCount: 20,
+  buyCount: 11,
+  sellCount: 9,
+  buyVolumeUsd: 15_000,
+  sellVolumeUsd: 13_000,
+  buyPressurePct: 53.6,
+  largestTradeUsd: 4_500,
+};
+
+test("computeRiskAssessment marks established liquid token as SAFE", () => {
+  const result = computeRiskAssessment({
+    totalReserveUsd: 1_200_000,
+    volume24hUsd: 850_000,
+    priceChange24hPct: 4.5,
+    gtScore: 88,
+    mintAuthorityActive: false,
+    freezeAuthorityActive: false,
+    pools: [healthyPool],
+    holders: distributedHolders,
+    tradeFlow: balancedFlow,
+    hasWebsitesOrSocials: true,
+    copycatWarning: null,
+  });
+
+  assert.equal(result.verdict, "SAFE");
+  assert.ok(result.safetyScore >= 85);
+  assert.ok(result.signals.some((s) => s.id === "copycat-check" && s.severity === "pass"));
+});
+
+test("computeRiskAssessment flags active mint & freeze authority as HIGH_RISK", () => {
+  const result = computeRiskAssessment({
+    totalReserveUsd: 40_000,
+    volume24hUsd: 12_000,
+    priceChange24hPct: -12,
+    gtScore: 40,
+    mintAuthorityActive: true,
+    freezeAuthorityActive: true,
+    pools: [{ ...healthyPool, reserveUsd: 40_000, ageDays: 2 }],
+    holders: { ...distributedHolders, top10Pct: 72 },
+    tradeFlow: { ...balancedFlow, buyPressurePct: 20 },
+    hasWebsitesOrSocials: false,
+    copycatWarning: null,
+  });
+
+  assert.equal(result.verdict, "HIGH_RISK");
+  assert.ok(result.safetyScore < 45);
+  assert.ok(result.signals.some((s) => s.id === "mint-authority" && s.severity === "danger"));
+  assert.ok(result.signals.some((s) => s.id === "freeze-authority" && s.severity === "danger"));
+});
+
+test("computeRiskAssessment penalizes possible copycat token", () => {
+  const result = computeRiskAssessment({
+    totalReserveUsd: 60_000,
+    volume24hUsd: 25_000,
+    priceChange24hPct: 5,
+    gtScore: 60,
+    mintAuthorityActive: false,
+    freezeAuthorityActive: false,
+    pools: [{ ...healthyPool, reserveUsd: 60_000, ageDays: 14 }],
+    holders: distributedHolders,
+    tradeFlow: balancedFlow,
+    hasWebsitesOrSocials: true,
+    copycatWarning: {
+      canonicalAddress: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      canonicalName: "Jupiter",
+      canonicalSymbol: "JUP",
+      canonicalReserveUsd: 10_000_000,
+      reason: "Another JUP mint has significantly deeper liquidity.",
+    },
+  });
+
+  assert.notEqual(result.verdict, "SAFE");
+  assert.equal(result.signals[0]?.id, "copycat-check");
+  assert.equal(result.signals[0]?.severity, "danger");
+});
+
+test("simulateSwapImpact classifies pool depth tiers accurately", () => {
+  assert.equal(simulateSwapImpact(250, 1_000_000).riskLabel, "Low Impact");
+  assert.equal(simulateSwapImpact(500, 50_000).riskLabel, "Moderate Slippage");
+  assert.equal(simulateSwapImpact(5_000, 50_000).riskLabel, "High Slippage");
+  assert.equal(simulateSwapImpact(100, 0).riskLabel, "Illiquid");
+});

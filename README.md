@@ -2,15 +2,46 @@
 
 **SolCheck** is a consumer-friendly Solana token safety, liquidity, and swap-guard web app built for the **Long Tail Hackathon (Consumer Apps Track)** by **CoinGecko API & Superteam**.
 
-Instead of overwhelming everyday users with 10-tab trading terminals, SolCheck translates raw Solana on-chain metrics into a **0–100 Safety Score**, a **SAFE / CAUTION / HIGH RISK** verdict, plain-English explanations, copycat impersonation checks, a 7-day price trend sparkline, and a live Jupiter quote guard.
+Instead of overwhelming everyday users with 10-tab trading terminals, SolCheck translates raw Solana on-chain metrics into a **0–100 Safety Score**, a **SAFE / CAUTION / HIGH RISK** verdict, a **3-second beginner Yes/No answer strip**, copycat impersonation checks, a 7-day price trend sparkline, and a live Jupiter quote guard.
+
+---
+
+## Screenshots
+
+> Add 2–4 screenshots or GIFs of the live deployed app in `public/screenshots/` and link them here before submitting:
+> - `Token Safety Report & 3-Second Beginner Strip`
+> - `Live Jupiter Quote vs. CoinGecko Price Guard & 7d OHLCV Sparkline`
+> - `Copycat / Impersonation Warning & Wallet Audit (/wallet)`
+> - `Interactive Solana Blink Preview Modal`
+
+---
+
+## Built From 1 Dec Onwards
+
+This repository was initialized on `2026-11-21` (`0067035`) with a blank `create-next-app` template. **All SolCheck features, API routes, UI, and tests were built from `2026-12-02` onwards:**
+
+- **2026-12-02 (`93e0463`) — Core SolCheck Engine & Multi-Page App Router UI:**
+  - Server-side CoinGecko Onchain API client (`lib/coingecko.ts`) with 60s caching.
+  - Plain-English risk scoring engine & AMM slippage simulator (`lib/risk-engine.ts`).
+  - Dynamic token report pages (`/token/[address]`), wallet audit page (`/wallet`), Solana JSON-RPC wallet scanner (`lib/solana-rpc.ts`), and Solana Actions/Blinks endpoints (`/api/actions/check`, `/actions.json`).
+- **2026-12-02 (`2b9c00b`) — Live Jupiter Quote vs. CoinGecko Price Guard:**
+  - Added `/api/quote` querying Jupiter's quote API (`USDC -> Token`) and comparing execution price and route impact against CoinGecko spot price inside `SwapSimulatorCard.tsx`.
+- **2026-12-02 (`ccc2165`) — Fake / Copycat Token Detector:**
+  - Sorted search results by pool liquidity (`Top Liquidity` badge) and flagged ticker impersonators against canonical Solana mints and 3x+ deeper-liquidity peers.
+- **2026-12-02 (`59037c3`) — 7-Day Pool OHLCV Trend Sparkline:**
+  - Added CoinGecko pool OHLCV fetching (`/pools/{pool_address}/ohlcv/hour`) and SVG area sparkline (`components/PriceTrendChart.tsx`) with 7d high/low and drawdown summary.
+- **2026-12-03 (`5c28569` + latest) — Interactive Blink Preview, Beginner UI Polish & Unit Tests:**
+  - Added `BlinkPreviewModal.tsx` (live Action preview + `POST` tester + `dial.to` copy) and 1-click X verdict sharing.
+  - Added the 3-second beginner Yes/No strip, `/api/explain` grounded briefing endpoint, and `node:test` unit suite (`tests/risk-engine.test.ts`).
 
 ---
 
 ## Key Features
 
 - **Plain-English Safety Verdict (0–100):** Evaluates mint/freeze authorities, DEX pool liquidity & age, top-10 holder concentration, recent buy/sell flow, and CoinGecko GT score.
-- **Live Jupiter Quote vs. CoinGecko Price Guard:** Simulates swap impact and compares live `USDC -> Token` Jupiter execution quotes against CoinGecko spot prices to catch high slippage or no-route traps before you trade.
-- **Fake / Copycat Token Detector:** Flags impersonator mints sharing popular Solana tickers (`SOL`, `USDC`, `JUP`, `BONK`, `WIF`, etc.) or competing against 3x+ deeper-liquidity peers, with 1-click navigation to the canonical mint.
+- **3-Second Beginner Strip & Grounded Briefing:** Answers *"Can creator print more?"*, *"Can creator freeze wallet?"*, and *"Authentic mint?"* at a glance, plus an expandable 3-bullet beginner briefing (`/api/explain`).
+- **Live Jupiter Quote vs. CoinGecko Price Guard:** Compares live `USDC -> Token` Jupiter execution quotes against CoinGecko spot prices to catch high slippage or no-route traps before swapping.
+- **Fake / Copycat Token Detector:** Flags impersonator mints sharing popular Solana tickers (`SOL`, `USDC`, `JUP`, `BONK`, `WIF`, `PYTH`, `RAY`) or competing against 3x+ deeper-liquidity peers.
 - **7-Day Pool OHLCV Trend Sparkline:** Summarizes 7-day price movement, highs/lows, and post-spike pullbacks from CoinGecko pool OHLCV candles.
 - **Solana Wallet Audit (`/wallet`):** Connects Phantom, Solflare, or Backpack (or scans any pasted Solana address) to audit SPL and Token-2022 holdings.
 - **Interactive Solana Blinks (`/api/actions/check`):** Generates shareable Solana Actions / Blinks with an in-app preview modal and 1-click X sharing.
@@ -19,7 +50,7 @@ Instead of overwhelming everyday users with 10-tab trading terminals, SolCheck t
 
 ## How CoinGecko API is Used
 
-SolCheck queries CoinGecko's Onchain API (`network=solana`) from Next.js server-side Route Handlers (`lib/coingecko.ts`) with 60-second response caching so API keys are never exposed to the browser:
+SolCheck queries CoinGecko's Onchain API (`network=solana`) from Next.js server-side Route Handlers (`lib/coingecko.ts`) using `https://pro-api.coingecko.com/api/v3` (`x-cg-pro-api-key`) on Analyst/Pro plans (or `api.coingecko.com/api/v3` on Demo) with 60-second caching so API keys are never exposed to the browser:
 
 - `GET /onchain/search/pools?network=solana` — Token search by symbol or name, sorted by pool liquidity.
 - `GET /onchain/networks/solana/tokens/{address}` — Live token USD price, FDV, market cap, 24h volume, and aggregated liquidity reserve.
@@ -53,7 +84,7 @@ npm install
 
 ### 2. Configure Environment Variables
 
-Copy `.env.example` to `.env.local` and add your CoinGecko API key:
+Copy `.env.example` to `.env.local` and add your CoinGecko Analyst API key:
 
 ```bash
 cp .env.example .env.local
@@ -64,13 +95,15 @@ COINGECKO_API_KEY=your_coingecko_api_key_here
 COINGECKO_API_PLAN=analyst
 SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+OPENAI_API_KEY=
 ```
 
 > Never commit `.env.local` or real API keys to Git.
 
-### 3. Run Development Server
+### 3. Run Tests & Development Server
 
 ```bash
+npm test
 npm run dev
 ```
 
