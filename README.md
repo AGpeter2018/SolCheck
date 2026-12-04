@@ -8,17 +8,17 @@ Instead of overwhelming everyday users with 10-tab trading terminals, SolCheck t
 
 ## Screenshots
 
-### 1. Token Safety Score, 3-Second Beginner Strip & Action Briefing
-![SolCheck Token Safety Verdict and Beginner Briefing](./public/images/photo_2026-12-03_22-53-24.jpg)
+### 1. Token Safety Score (`92/100`), 3-Second Beginner Strip & Action Briefing
+![SolCheck Token Safety Verdict and Beginner Briefing](./public/images/photo_2026-12-04_00-25-31.jpg)
 
 ### 2. Plain-English Safety Breakdown (Authorities, Liquidity, Holders & Order Flow)
-![SolCheck Plain-English Safety Breakdown](./public/images/photo_2026-12-03_22-53-29.jpg)
+![SolCheck Plain-English Safety Breakdown](./public/images/photo_2026-12-04_00-25-40.jpg)
 
 ### 3. Before You Swap — Price & Slippage Guard with Live Jupiter Route Check
-![SolCheck Before You Swap and Live Jupiter Quote Guard](./public/images/photo_2026-12-03_22-53-35.jpg)
+![SolCheck Before You Swap and Live Jupiter Quote Guard](./public/images/photo_2026-12-04_00-25-26.jpg)
 
-### 4. Interactive Solana Blink Preview & Action JSON
-![SolCheck Live Solana Blink Preview Modal](./public/images/photo_2026-12-03_22-53-42.jpg)
+### 4. Solana Wallet Audit (`/wallet`)
+![SolCheck Solana Wallet Audit](./public/images/photo_2026-12-04_00-25-21.jpg)
 
 ---
 
