@@ -1,4 +1,5 @@
 import { computeRiskAssessment, parseBoolAuthority } from "./risk-engine";
+import { inspectSolanaMintAccount } from "./solana-rpc";
 import type {
   CopycatWarning,
   HolderDistribution,
@@ -261,7 +262,7 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
 
   const cfg = getApiConfig();
 
-  const [tokenRes, infoRes, poolsRes, holdersRes, tradesRes] =
+  const [tokenRes, infoRes, poolsRes, holdersRes, tradesRes, rpcMintRes] =
     await Promise.allSettled([
       cgFetch<{ data?: { attributes?: Record<string, unknown> } }>(
         `/onchain/networks/solana/tokens/${encodeURIComponent(cleanAddress)}`
@@ -303,6 +304,7 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
       }>(
         `/onchain/networks/solana/tokens/${encodeURIComponent(cleanAddress)}/trades`
       ),
+      inspectSolanaMintAccount(cleanAddress),
     ]);
 
   // If primary token endpoint failed with config or 404, propagate meaningfully
@@ -452,10 +454,22 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
       ? infoAttr.telegram_handle.trim()
       : null;
 
-  const mintAuthorityActive = parseBoolAuthority(infoAttr.mint_authority);
-  const freezeAuthorityActive = parseBoolAuthority(infoAttr.freeze_authority);
+  const rpcMint =
+    rpcMintRes.status === "fulfilled" ? rpcMintRes.value : null;
+
+  const mintAuthorityActive =
+    rpcMint?.mintAuthorityActive ?? parseBoolAuthority(infoAttr.mint_authority);
+  const freezeAuthorityActive =
+    rpcMint?.freezeAuthorityActive ?? parseBoolAuthority(infoAttr.freeze_authority);
   const isToken2022 =
-    typeof infoAttr.is_token_2022 === "boolean" ? infoAttr.is_token_2022 : null;
+    rpcMint !== null
+      ? rpcMint.isToken2022
+      : typeof infoAttr.is_token_2022 === "boolean"
+        ? infoAttr.is_token_2022
+        : null;
+  const token2022Extensions = rpcMint?.extensions ?? [];
+  const onChainSource: TokenCheckReport["onChainSource"] =
+    rpcMint !== null ? "solana-rpc" : "coingecko-only";
 
   const totalReserveUsd =
     toNumber(tokenAttr.total_reserve_in_usd) ??
@@ -477,17 +491,23 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     (typeof infoAttr.symbol === "string" && infoAttr.symbol) ||
     "SPL";
 
-  const copycatPromise = (async (): Promise<CopycatWarning | null> => {
+  const copycatPromise = (async (): Promise<{
+    warning: CopycatWarning | null;
+    performed: boolean;
+  }> => {
     const upperSymbol = tokenSymbol.trim().toUpperCase();
     const knownCanonical = CANONICAL_SOLANA_MINTS[upperSymbol];
 
     if (knownCanonical && knownCanonical.address !== cleanAddress) {
       return {
-        canonicalAddress: knownCanonical.address,
-        canonicalName: knownCanonical.name,
-        canonicalSymbol: knownCanonical.symbol,
-        canonicalReserveUsd: null,
-        reason: `This mint uses the ticker "${tokenSymbol}", which belongs to the verified ${knownCanonical.name} token on Solana. Verify the mint address carefully—this could be an impersonator.`,
+        performed: true,
+        warning: {
+          canonicalAddress: knownCanonical.address,
+          canonicalName: knownCanonical.name,
+          canonicalSymbol: knownCanonical.symbol,
+          canonicalReserveUsd: null,
+          reason: `This mint uses the ticker "${tokenSymbol}", which belongs to the verified ${knownCanonical.name} token on Solana. Verify the mint address carefully—this could be an impersonator.`,
+        },
       };
     }
 
@@ -503,19 +523,23 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
         );
         if (strongerMatch) {
           return {
-            canonicalAddress: strongerMatch.address,
-            canonicalName: strongerMatch.name,
-            canonicalSymbol: strongerMatch.symbol,
-            canonicalReserveUsd: strongerMatch.reserveUsd,
-            reason: `Another Solana token with the symbol "${strongerMatch.symbol}" (${strongerMatch.name}) has significantly deeper liquidity. Make sure this isn't a copycat mint.`,
+            performed: true,
+            warning: {
+              canonicalAddress: strongerMatch.address,
+              canonicalName: strongerMatch.name,
+              canonicalSymbol: strongerMatch.symbol,
+              canonicalReserveUsd: strongerMatch.reserveUsd,
+              reason: `Another Solana token with the symbol "${strongerMatch.symbol}" (${strongerMatch.name}) has significantly deeper liquidity. Make sure this isn't a copycat mint.`,
+            },
           };
         }
+        return { performed: true, warning: null };
       } catch {
-        // Do not fail token report if peer symbol search is rate-limited
+        return { performed: false, warning: null };
       }
     }
 
-    return null;
+    return { performed: false, warning: null };
   })();
 
   const priceTrendPromise = (async (): Promise<PriceTrendSummary | null> => {
@@ -579,10 +603,11 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     }
   })();
 
-  const [copycatWarning, priceTrend] = await Promise.all([
+  const [copycatResult, priceTrend] = await Promise.all([
     copycatPromise,
     priceTrendPromise,
   ]);
+  const copycatWarning = copycatResult.warning;
 
   const risk = computeRiskAssessment({
     totalReserveUsd,
@@ -597,6 +622,9 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     hasWebsitesOrSocials:
       websites.length > 0 || twitterHandle !== null || telegramHandle !== null,
     copycatWarning,
+    copycatCheckPerformed: copycatResult.performed,
+    isToken2022,
+    token2022Extensions,
   });
 
   const report: TokenCheckReport = {
@@ -607,7 +635,7 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
       (typeof infoAttr.image_url === "string" && infoAttr.image_url) ||
       (typeof tokenAttr.image_url === "string" && tokenAttr.image_url) ||
       null,
-    decimals: toNumber(tokenAttr.decimals),
+    decimals: toNumber(tokenAttr.decimals) ?? rpcMint?.decimals ?? null,
     priceUsd: toNumber(tokenAttr.price_usd),
     priceChange24hPct,
     fdvUsd: toNumber(tokenAttr.fdv_usd),
@@ -620,12 +648,16 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     mintAuthorityActive,
     freezeAuthorityActive,
     isToken2022,
+    token2022Extensions,
+    onChainSource,
     websites,
     twitterHandle,
     telegramHandle,
     copycatWarning,
     verdict: risk.verdict,
     safetyScore: risk.safetyScore,
+    confidenceScore: risk.confidenceScore,
+    missingChecks: risk.missingChecks,
     verdictSummary: risk.verdictSummary,
     signals: risk.signals,
     pools,

@@ -85,6 +85,24 @@ export interface PriceTrendSummary {
   points: PriceTrendPoint[];
 }
 
+export interface Token2022ExtensionFinding {
+  extension: string;
+  label: string;
+  severity: SignalSeverity;
+  implication: string;
+  detail: string;
+  impactScore: number;
+}
+
+export interface OnChainMintInspection {
+  program: "spl-token" | "token-2022" | "unknown";
+  mintAuthorityActive: boolean | null;
+  freezeAuthorityActive: boolean | null;
+  decimals: number | null;
+  isToken2022: boolean;
+  extensions: Token2022ExtensionFinding[];
+}
+
 export interface TokenCheckReport {
   address: string;
   name: string;
@@ -102,12 +120,16 @@ export interface TokenCheckReport {
   mintAuthorityActive: boolean | null;
   freezeAuthorityActive: boolean | null;
   isToken2022: boolean | null;
+  token2022Extensions: Token2022ExtensionFinding[];
+  onChainSource: "solana-rpc" | "coingecko-only";
   websites: string[];
   twitterHandle: string | null;
   telegramHandle: string | null;
   copycatWarning: CopycatWarning | null;
   verdict: SafetyVerdict;
   safetyScore: number;
+  confidenceScore: number;
+  missingChecks: string[];
   verdictSummary: string;
   signals: RiskSignal[];
   pools: PoolSummary[];

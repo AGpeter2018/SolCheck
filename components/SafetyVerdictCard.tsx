@@ -87,6 +87,21 @@ function SignalBadge({ signal }: { signal: RiskSignal }) {
             <span className="text-[11px] font-semibold uppercase tracking-wider opacity-70">
               {signal.label}
             </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-mono font-bold ${
+                signal.impactScore > 0
+                  ? "bg-emerald-100 text-emerald-800"
+                  : signal.impactScore < 0
+                    ? "bg-rose-100 text-rose-800"
+                    : "bg-slate-200/80 text-slate-600"
+              }`}
+            >
+              {signal.impactScore > 0
+                ? `+${signal.impactScore} pts`
+                : signal.impactScore < 0
+                  ? `${signal.impactScore} pts`
+                  : "0 pts"}
+            </span>
           </div>
           <p className="text-sm font-semibold mt-0.5 leading-snug">
             {signal.headline}
@@ -301,11 +316,37 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
                   ? "Moderate Risk"
                   : "High Risk Signals"}
             </div>
-            {report.gtScore !== null && (
-              <div className="text-xs text-slate-500 mt-1">
-                CoinGecko GT: <span className="font-semibold">{report.gtScore.toFixed(0)}/100</span>
-              </div>
-            )}
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span
+                className={`rounded-full px-2 py-0.5 font-semibold ${
+                  report.confidenceScore >= 75
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : "bg-amber-50 text-amber-800 border border-amber-200"
+                }`}
+              >
+                Confidence: {report.confidenceScore}%
+              </span>
+              {report.isToken2022 !== null && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                  {report.isToken2022 ? "Token-2022" : "SPL Token"}
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-1">
+              {report.gtScore !== null && (
+                <>
+                  GT: <span className="font-semibold">{report.gtScore.toFixed(0)}/100</span>
+                  {" • "}
+                </>
+              )}
+              <span>
+                Checked{" "}
+                {new Date(report.checkedAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -494,9 +535,41 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
 
       {/* Plain-English Signals Grid */}
       <div className="mt-5">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
-          Plain-English Safety Breakdown
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Evidence-Backed Safety Breakdown
+          </h3>
+          <span className="text-[11px] text-slate-400">
+            Base score 75 + individual signal adjustments • Source:{" "}
+            {report.onChainSource === "solana-rpc"
+              ? "Solana RPC + CoinGecko"
+              : "CoinGecko API"}
+          </span>
+        </div>
+
+        {report.missingChecks.length > 0 && (
+          <div className="mb-3 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+            <span className="font-bold">Missing checks ({report.missingChecks.length}): </span>
+            <span>{report.missingChecks.join(", ")}. Unavailable checks are never counted as passing.</span>
+          </div>
+        )}
+
+        {report.isToken2022 && (
+          <div className="mb-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5 text-xs text-indigo-950">
+            <span className="font-bold">Token-2022 Program Detected: </span>
+            {report.token2022Extensions.length > 0 ? (
+              <span>
+                Extensions found:{" "}
+                {report.token2022Extensions
+                  .map((e) => `${e.label} (${e.implication})`)
+                  .join(" • ")}
+              </span>
+            ) : (
+              <span>No high-risk Token-2022 extensions active on this mint.</span>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {report.signals.map((signal) => (
             <SignalBadge key={signal.id} signal={signal} />

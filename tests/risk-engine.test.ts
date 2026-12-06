@@ -122,3 +122,85 @@ test("parseBoolAuthority handles CoinGecko authority strings accurately", () => 
   );
   assert.equal(parseBoolAuthority(undefined), null);
 });
+
+test("computeRiskAssessment lowers confidence and avoids silent passes when checks are missing", () => {
+  const result = computeRiskAssessment({
+    totalReserveUsd: 500_000,
+    volume24hUsd: 100_000,
+    priceChange24hPct: null,
+    gtScore: null,
+    mintAuthorityActive: null,
+    freezeAuthorityActive: null,
+    pools: [],
+    holders: {
+      holderCount: null,
+      top10Pct: null,
+      top11To20Pct: null,
+      top21To40Pct: null,
+      restPct: null,
+      topHolders: [],
+    },
+    tradeFlow: {
+      sampleCount: 0,
+      buyCount: 0,
+      sellCount: 0,
+      buyVolumeUsd: 0,
+      sellVolumeUsd: 0,
+      buyPressurePct: 50,
+      largestTradeUsd: 0,
+    },
+    hasWebsitesOrSocials: true,
+    copycatWarning: null,
+    copycatCheckPerformed: false,
+  });
+
+  assert.equal(result.verdict, "CAUTION");
+  assert.ok(result.confidenceScore < 55);
+  assert.ok(result.missingChecks.includes("Mint authority status"));
+  assert.ok(result.missingChecks.includes("Impersonation / copycat verification"));
+  assert.equal(
+    result.signals.find((s) => s.id === "copycat-check")?.severity,
+    "info"
+  );
+});
+
+test("computeRiskAssessment flags dangerous Token-2022 extensions", () => {
+  const result = computeRiskAssessment({
+    totalReserveUsd: 500_000,
+    volume24hUsd: 200_000,
+    priceChange24hPct: 2,
+    gtScore: 80,
+    mintAuthorityActive: false,
+    freezeAuthorityActive: false,
+    pools: [healthyPool],
+    holders: distributedHolders,
+    tradeFlow: balancedFlow,
+    hasWebsitesOrSocials: true,
+    copycatWarning: null,
+    copycatCheckPerformed: true,
+    isToken2022: true,
+    token2022Extensions: [
+      {
+        extension: "permanentDelegate",
+        label: "Permanent Delegate Enabled",
+        severity: "danger",
+        implication: "Authority can seize or burn tokens from any wallet",
+        detail: "Delegate can move tokens without owner approval.",
+        impactScore: -25,
+      },
+      {
+        extension: "transferFeeConfig",
+        label: "Transfer Fee (6.00%)",
+        severity: "danger",
+        implication: "Every buy, sell, or transfer loses a 6.00% tax",
+        detail: "High protocol fee active.",
+        impactScore: -20,
+      },
+    ],
+  });
+
+  assert.equal(result.verdict, "HIGH_RISK");
+  assert.ok(
+    result.signals.some((s) => s.id === "token2022-permanentDelegate" && s.impactScore === -25)
+  );
+});

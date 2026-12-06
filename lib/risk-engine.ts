@@ -7,6 +7,7 @@ import type {
   RiskSignal,
   SafetyVerdict,
   SwapSimulation,
+  Token2022ExtensionFinding,
   TradeFlowSummary,
 } from "./types";
 
@@ -55,19 +56,28 @@ export interface RawRiskInputs {
   tradeFlow: TradeFlowSummary;
   hasWebsitesOrSocials: boolean;
   copycatWarning?: CopycatWarning | null;
+  copycatCheckPerformed?: boolean;
+  isToken2022?: boolean | null;
+  token2022Extensions?: Token2022ExtensionFinding[];
 }
 
 export function computeRiskAssessment(input: RawRiskInputs): {
   safetyScore: number;
+  confidenceScore: number;
+  missingChecks: string[];
   verdict: SafetyVerdict;
   verdictSummary: string;
   signals: RiskSignal[];
 } {
   let score = 75;
   const signals: RiskSignal[] = [];
+  const missingChecks: string[] = [];
+  let availableEvidenceCount = 0;
+  const totalEvidencePillars = 8;
 
   // 1. Mint & Freeze Authority checks
   if (input.mintAuthorityActive === true) {
+    availableEvidenceCount += 1;
     score -= 30;
     signals.push({
       id: "mint-authority",
@@ -80,6 +90,7 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       impactScore: -30,
     });
   } else if (input.mintAuthorityActive === false) {
+    availableEvidenceCount += 1;
     score += 10;
     signals.push({
       id: "mint-authority",
@@ -92,6 +103,7 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       impactScore: +10,
     });
   } else {
+    missingChecks.push("Mint authority status");
     signals.push({
       id: "mint-authority",
       category: "authority",
@@ -99,12 +111,13 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       severity: "info",
       headline: "Mint authority status unavailable",
       detail:
-        "Authority metadata was not returned for this token. Verify on a Solana explorer before swapping large amounts.",
+        "Authority metadata could not be verified. Check a Solana explorer before swapping large amounts.",
       impactScore: 0,
     });
   }
 
   if (input.freezeAuthorityActive === true) {
+    availableEvidenceCount += 1;
     score -= 25;
     signals.push({
       id: "freeze-authority",
@@ -117,6 +130,7 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       impactScore: -25,
     });
   } else if (input.freezeAuthorityActive === false) {
+    availableEvidenceCount += 1;
     score += 5;
     signals.push({
       id: "freeze-authority",
@@ -124,9 +138,45 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       label: "Freeze Authority",
       severity: "pass",
       headline: "Freeze authority is disabled",
-      detail: "Wallets cannot be arbitrarily frozen from transferring or selling this token.",
+      detail:
+        "Wallets cannot be arbitrarily frozen from transferring or selling this token.",
       impactScore: +5,
     });
+  } else {
+    missingChecks.push("Freeze authority status");
+    signals.push({
+      id: "freeze-authority",
+      category: "authority",
+      label: "Freeze Authority",
+      severity: "info",
+      headline: "Freeze authority status unavailable",
+      detail:
+        "Freeze authority could not be verified on-chain or via metadata.",
+      impactScore: 0,
+    });
+  }
+
+  // 1b. Token-2022 Extensions Security Analysis
+  const extensions = input.token2022Extensions ?? [];
+  let hasDangerousToken2022Extension = false;
+  for (const ext of extensions) {
+    if (ext.impactScore !== 0) {
+      score += ext.impactScore;
+    }
+    if (ext.severity === "danger") {
+      hasDangerousToken2022Extension = true;
+    }
+    if (ext.severity !== "info" || ext.impactScore !== 0) {
+      signals.push({
+        id: `token2022-${ext.extension}`,
+        category: "authority",
+        label: `Token-2022 • ${ext.label}`,
+        severity: ext.severity,
+        headline: ext.implication,
+        detail: ext.detail,
+        impactScore: ext.impactScore,
+      });
+    }
   }
 
   // 2. Liquidity Depth & Pool Age
@@ -135,6 +185,12 @@ export function computeRiskAssessment(input: RawRiskInputs): {
     input.totalReserveUsd,
     topPool?.reserveUsd ?? 0
   );
+
+  if (input.pools.length > 0 || input.totalReserveUsd > 0) {
+    availableEvidenceCount += 1;
+  } else {
+    missingChecks.push("Active DEX pool liquidity");
+  }
 
   if (effectiveLiquidity >= 250_000) {
     score += 10;
@@ -174,6 +230,7 @@ export function computeRiskAssessment(input: RawRiskInputs): {
   }
 
   if (topPool?.ageDays !== null && topPool?.ageDays !== undefined) {
+    availableEvidenceCount += 1;
     if (topPool.ageDays < 1) {
       score -= 15;
       signals.push({
@@ -194,7 +251,8 @@ export function computeRiskAssessment(input: RawRiskInputs): {
         label: "Pool Age",
         severity: "warn",
         headline: `Young pool (${topPool.ageDays.toFixed(1)} days old)`,
-        detail: "Launched within the past week; price discovery is still unstable.",
+        detail:
+          "Launched within the past week; price discovery is still unstable.",
         impactScore: -5,
       });
     } else {
@@ -205,15 +263,19 @@ export function computeRiskAssessment(input: RawRiskInputs): {
         label: "Pool Age",
         severity: "pass",
         headline: `Established pool (${Math.floor(topPool.ageDays)} days old)`,
-        detail: "Top liquidity pool has survived beyond the high-risk launch window.",
+        detail:
+          "Top liquidity pool has survived beyond the high-risk launch window.",
         impactScore: +5,
       });
     }
+  } else {
+    missingChecks.push("Pool creation age");
   }
 
   // 3. Holder Concentration
   const top10Pct = input.holders.top10Pct;
   if (top10Pct !== null) {
+    availableEvidenceCount += 1;
     if (top10Pct >= 65) {
       score -= 22;
       signals.push({
@@ -250,10 +312,23 @@ export function computeRiskAssessment(input: RawRiskInputs): {
         impactScore: +8,
       });
     }
+  } else {
+    missingChecks.push("Top holder distribution");
+    signals.push({
+      id: "holder-concentration",
+      category: "holders",
+      label: "Holder Concentration",
+      severity: "info",
+      headline: "Top holder concentration unavailable",
+      detail:
+        "Holder distribution data was not returned; cannot confirm whale share.",
+      impactScore: 0,
+    });
   }
 
   // 4. Recent Order Flow / Sell Pressure
   if (input.tradeFlow.sampleCount >= 5) {
+    availableEvidenceCount += 1;
     const buyPct = input.tradeFlow.buyPressurePct;
     if (buyPct < 28) {
       score -= 10;
@@ -278,10 +353,13 @@ export function computeRiskAssessment(input: RawRiskInputs): {
         impactScore: 0,
       });
     }
+  } else {
+    missingChecks.push("Recent DEX trade flow");
   }
 
   // 5. CoinGecko GT Score & Verified Metadata
   if (input.gtScore !== null) {
+    availableEvidenceCount += 1;
     if (input.gtScore >= 75) {
       score += 5;
       signals.push({
@@ -302,10 +380,13 @@ export function computeRiskAssessment(input: RawRiskInputs): {
         label: "CoinGecko GT Score",
         severity: "warn",
         headline: `Low CoinGecko GT Score (${input.gtScore.toFixed(0)}/100)`,
-        detail: "Composite token health score is weak relative to established Solana assets.",
+        detail:
+          "Composite token health score is weak relative to established Solana assets.",
         impactScore: -10,
       });
     }
+  } else {
+    missingChecks.push("CoinGecko GT Score");
   }
 
   if (!input.hasWebsitesOrSocials) {
@@ -316,12 +397,15 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       label: "Project Identity",
       severity: "warn",
       headline: "No verified website or social links indexed",
-      detail: "Anonymous tokens without official links carry higher impersonation and rug risk.",
+      detail:
+        "Anonymous tokens without official links carry higher impersonation and rug risk.",
       impactScore: -5,
     });
   }
 
+  // 6. Impersonation / Copycat Check (never silently pass if check failed)
   if (input.copycatWarning) {
+    availableEvidenceCount += 1;
     score -= 25;
     signals.unshift({
       id: "copycat-check",
@@ -332,7 +416,8 @@ export function computeRiskAssessment(input: RawRiskInputs): {
       detail: input.copycatWarning.reason,
       impactScore: -25,
     });
-  } else {
+  } else if (input.copycatCheckPerformed !== false) {
+    availableEvidenceCount += 1;
     signals.push({
       id: "copycat-check",
       category: "metadata",
@@ -343,31 +428,62 @@ export function computeRiskAssessment(input: RawRiskInputs): {
         "No competing Solana token sharing this symbol holds significantly deeper DEX liquidity.",
       impactScore: 0,
     });
+  } else {
+    missingChecks.push("Impersonation / copycat verification");
+    signals.push({
+      id: "copycat-check",
+      category: "metadata",
+      label: "Impersonation Check",
+      severity: "info",
+      headline: "Impersonation check unavailable",
+      detail:
+        "Peer-symbol liquidity search was unavailable during this check; verify the mint address manually.",
+      impactScore: 0,
+    });
   }
 
   const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
+  const confidenceScore = Math.round(
+    (availableEvidenceCount / totalEvidencePillars) * 100
+  );
 
   let verdict: SafetyVerdict = "SAFE";
-  const hasCriticalAuthorityRisk =
+  const hasCriticalRisk =
     input.mintAuthorityActive === true ||
     input.freezeAuthorityActive === true ||
+    hasDangerousToken2022Extension ||
     Boolean(input.copycatWarning);
 
-  if (clampedScore < 45 || (hasCriticalAuthorityRisk && clampedScore < 65)) {
+  if (
+    clampedScore < 45 ||
+    hasDangerousToken2022Extension ||
+    (hasCriticalRisk && clampedScore < 65)
+  ) {
     verdict = "HIGH_RISK";
-  } else if (clampedScore < 72 || hasCriticalAuthorityRisk) {
+  } else if (
+    clampedScore < 72 ||
+    hasCriticalRisk ||
+    confidenceScore < 55
+  ) {
     verdict = "CAUTION";
   }
 
-  const verdictSummary =
+  let verdictSummary =
     verdict === "SAFE"
       ? "Healthy liquidity, disabled creator authorities, and balanced on-chain metrics. Standard market volatility still applies."
       : verdict === "CAUTION"
         ? "Some risk factors were detected (such as moderate concentration, young pool age, or thin depth). Double-check before swapping size."
         : "Multiple high-risk signals detected. Proceed with extreme caution or avoid swapping until risks are verified.";
 
+  if (verdict === "CAUTION" && confidenceScore < 55 && !hasCriticalRisk && clampedScore >= 72) {
+    verdictSummary =
+      "Limited on-chain evidence was available for this token. Verify the missing checks below before swapping.";
+  }
+
   return {
     safetyScore: clampedScore,
+    confidenceScore,
+    missingChecks,
     verdict,
     verdictSummary,
     signals,
