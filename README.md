@@ -43,6 +43,7 @@ This repository was initialized on `2026-11-21` (`0067035`) with a blank `create
   - Added Solana RPC `getAccountInfo` (`jsonParsed`) inspection (`lib/solana-rpc.ts`) for authoritative on-chain mint/freeze authorities and Token-2022 extension analysis (`permanentDelegate`, `transferFeeConfig`, `transferHook`, `defaultAccountState`, `nonTransferable`).
   - Added transparent `+/- pts` signal badges, `confidenceScore` (%), explicit `missingChecks` reporting, and `checkedAt` timestamps.
   - Added canonical mint verification via Jupiter Tokens API v2 (`lib/jupiter.ts`) to flag unverified ticker impersonators.
+  - Added unsigned swap transaction inspection & Solana RPC `simulateTransaction` (`app/api/simulate-swap/route.ts`) inside `SwapSimulatorCard.tsx`.
 
 ---
 
