@@ -424,16 +424,26 @@ export function SafetyVerdictCard({ report }: SafetyVerdictCardProps) {
 
         <div className="rounded-xl bg-white/90 border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-slate-600">
-            Authentic mint?
+            Canonical mint?
           </span>
           <span
             className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-              report.copycatWarning
+              report.canonicalStatus === "impersonator_risk" || report.copycatWarning
                 ? "bg-rose-100 text-rose-800"
-                : "bg-emerald-100 text-emerald-800"
+                : report.canonicalStatus === "verified"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : report.canonicalStatus === "unverified"
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-slate-100 text-slate-600"
             }`}
           >
-            {report.copycatWarning ? "Possible Clone" : "Verified / Unique"}
+            {report.canonicalStatus === "impersonator_risk" || report.copycatWarning
+              ? "Possible Clone"
+              : report.canonicalStatus === "verified"
+                ? "Verified Mint"
+                : report.canonicalStatus === "unverified"
+                  ? "Unverified"
+                  : "Unavailable"}
           </span>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { verifyCanonicalMintViaJupiter } from "./jupiter";
 import { computeRiskAssessment, parseBoolAuthority } from "./risk-engine";
 import { inspectSolanaMintAccount } from "./solana-rpc";
 import type {
@@ -494,6 +495,8 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
   const copycatPromise = (async (): Promise<{
     warning: CopycatWarning | null;
     performed: boolean;
+    canonicalStatus: TokenCheckReport["canonicalStatus"];
+    canonicalSource: TokenCheckReport["canonicalSource"];
   }> => {
     const upperSymbol = tokenSymbol.trim().toUpperCase();
     const knownCanonical = CANONICAL_SOLANA_MINTS[upperSymbol];
@@ -501,6 +504,8 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     if (knownCanonical && knownCanonical.address !== cleanAddress) {
       return {
         performed: true,
+        canonicalStatus: "impersonator_risk",
+        canonicalSource: "jupiter-verified-registry",
         warning: {
           canonicalAddress: knownCanonical.address,
           canonicalName: knownCanonical.name,
@@ -511,6 +516,26 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
       };
     }
 
+    // 1. Authoritative Jupiter Verified Token Registry check
+    const jupCheck = await verifyCanonicalMintViaJupiter(cleanAddress, tokenSymbol);
+    if (jupCheck.status === "verified") {
+      return {
+        performed: true,
+        canonicalStatus: "verified",
+        canonicalSource: "jupiter-verified-registry",
+        warning: null,
+      };
+    }
+    if (jupCheck.status === "impersonator_risk" && jupCheck.warning) {
+      return {
+        performed: true,
+        canonicalStatus: "impersonator_risk",
+        canonicalSource: "jupiter-verified-registry",
+        warning: jupCheck.warning,
+      };
+    }
+
+    // 2. Peer liquidity comparison fallback via CoinGecko search
     if (upperSymbol.length >= 2 && upperSymbol !== "SPL") {
       try {
         const peers = await searchSolanaTokens(tokenSymbol);
@@ -524,6 +549,8 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
         if (strongerMatch) {
           return {
             performed: true,
+            canonicalStatus: "impersonator_risk",
+            canonicalSource: "coingecko-liquidity",
             warning: {
               canonicalAddress: strongerMatch.address,
               canonicalName: strongerMatch.name,
@@ -533,13 +560,40 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
             },
           };
         }
-        return { performed: true, warning: null };
+        return {
+          performed: true,
+          canonicalStatus:
+            jupCheck.status === "unverified" ? "unverified" : "verified",
+          canonicalSource:
+            jupCheck.status === "unverified"
+              ? "jupiter-verified-registry"
+              : "coingecko-liquidity",
+          warning: null,
+        };
       } catch {
-        return { performed: false, warning: null };
+        if (jupCheck.status === "unverified") {
+          return {
+            performed: true,
+            canonicalStatus: "unverified",
+            canonicalSource: "jupiter-verified-registry",
+            warning: null,
+          };
+        }
+        return {
+          performed: false,
+          canonicalStatus: "unavailable",
+          canonicalSource: "unavailable",
+          warning: null,
+        };
       }
     }
 
-    return { performed: false, warning: null };
+    return {
+      performed: jupCheck.status !== "unavailable",
+      canonicalStatus: jupCheck.status,
+      canonicalSource: jupCheck.source,
+      warning: null,
+    };
   })();
 
   const priceTrendPromise = (async (): Promise<PriceTrendSummary | null> => {
@@ -623,6 +677,7 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
       websites.length > 0 || twitterHandle !== null || telegramHandle !== null,
     copycatWarning,
     copycatCheckPerformed: copycatResult.performed,
+    canonicalStatus: copycatResult.canonicalStatus,
     isToken2022,
     token2022Extensions,
   });
@@ -654,6 +709,8 @@ export async function fetchSolanaTokenReport(address: string): Promise<TokenChec
     twitterHandle,
     telegramHandle,
     copycatWarning,
+    canonicalStatus: copycatResult.canonicalStatus,
+    canonicalSource: copycatResult.canonicalSource,
     verdict: risk.verdict,
     safetyScore: risk.safetyScore,
     confidenceScore: risk.confidenceScore,

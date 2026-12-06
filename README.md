@@ -39,6 +39,10 @@ This repository was initialized on `2026-11-21` (`0067035`) with a blank `create
 - **2026-12-03 (`5c28569` + latest) — Interactive Blink Preview, Beginner UI Polish & Unit Tests:**
   - Added `BlinkPreviewModal.tsx` (live Action preview + `POST` tester + `dial.to` copy) and 1-click X verdict sharing.
   - Added the 3-second beginner Yes/No strip, `/api/explain` grounded briefing endpoint, and `node:test` unit suite (`tests/risk-engine.test.ts`).
+- **2026-12-06 — Evidence-Backed Scoring, Token-2022 Security & Canonical Mint Verification:**
+  - Added Solana RPC `getAccountInfo` (`jsonParsed`) inspection (`lib/solana-rpc.ts`) for authoritative on-chain mint/freeze authorities and Token-2022 extension analysis (`permanentDelegate`, `transferFeeConfig`, `transferHook`, `defaultAccountState`, `nonTransferable`).
+  - Added transparent `+/- pts` signal badges, `confidenceScore` (%), explicit `missingChecks` reporting, and `checkedAt` timestamps.
+  - Added canonical mint verification via Jupiter Tokens API v2 (`lib/jupiter.ts`) to flag unverified ticker impersonators.
 
 ---
 

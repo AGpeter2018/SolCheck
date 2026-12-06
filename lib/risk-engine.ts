@@ -1,6 +1,7 @@
 import { formatUsdCompact } from "./client-utils";
 export { formatUsdCompact };
 import type {
+  CanonicalStatus,
   CopycatWarning,
   HolderDistribution,
   PoolSummary,
@@ -57,6 +58,7 @@ export interface RawRiskInputs {
   hasWebsitesOrSocials: boolean;
   copycatWarning?: CopycatWarning | null;
   copycatCheckPerformed?: boolean;
+  canonicalStatus?: CanonicalStatus;
   isToken2022?: boolean | null;
   token2022Extensions?: Token2022ExtensionFinding[];
 }
@@ -403,29 +405,50 @@ export function computeRiskAssessment(input: RawRiskInputs): {
     });
   }
 
-  // 6. Impersonation / Copycat Check (never silently pass if check failed)
-  if (input.copycatWarning) {
+  // 6. Impersonation / Canonical Mint Check (never silently pass if check failed)
+  if (input.copycatWarning || input.canonicalStatus === "impersonator_risk") {
     availableEvidenceCount += 1;
     score -= 25;
     signals.unshift({
       id: "copycat-check",
       category: "metadata",
-      label: "Impersonation Check",
+      label: "Canonical Mint Check",
       severity: "danger",
-      headline: `Possible copycat of ${input.copycatWarning.canonicalName} (${input.copycatWarning.canonicalSymbol})`,
-      detail: input.copycatWarning.reason,
+      headline: input.copycatWarning
+        ? `Possible copycat of ${input.copycatWarning.canonicalName} (${input.copycatWarning.canonicalSymbol})`
+        : "Unverified mint matches a verified ticker",
+      detail:
+        input.copycatWarning?.reason ??
+        "This mint is not verified while a canonical token shares its ticker.",
       impactScore: -25,
+    });
+  } else if (input.canonicalStatus === "unverified") {
+    availableEvidenceCount += 1;
+    signals.push({
+      id: "copycat-check",
+      category: "metadata",
+      label: "Canonical Mint Check",
+      severity: "warn",
+      headline: "Unverified mint (not on Jupiter verified registry)",
+      detail:
+        "No higher-liquidity clone was found, but this mint is not on Jupiter's verified token list yet.",
+      impactScore: 0,
     });
   } else if (input.copycatCheckPerformed !== false) {
     availableEvidenceCount += 1;
     signals.push({
       id: "copycat-check",
       category: "metadata",
-      label: "Impersonation Check",
+      label: "Canonical Mint Check",
       severity: "pass",
-      headline: "No higher-liquidity copycat found",
+      headline:
+        input.canonicalStatus === "verified"
+          ? "Verified canonical Solana mint"
+          : "No higher-liquidity copycat found",
       detail:
-        "No competing Solana token sharing this symbol holds significantly deeper DEX liquidity.",
+        input.canonicalStatus === "verified"
+          ? "This exact mint address is verified on Jupiter's canonical token registry."
+          : "No competing Solana token sharing this symbol holds significantly deeper DEX liquidity.",
       impactScore: 0,
     });
   } else {
@@ -433,11 +456,11 @@ export function computeRiskAssessment(input: RawRiskInputs): {
     signals.push({
       id: "copycat-check",
       category: "metadata",
-      label: "Impersonation Check",
+      label: "Canonical Mint Check",
       severity: "info",
-      headline: "Impersonation check unavailable",
+      headline: "Canonical & impersonation check unavailable",
       detail:
-        "Peer-symbol liquidity search was unavailable during this check; verify the mint address manually.",
+        "Registry and peer-symbol checks were unavailable during this run; verify the mint address manually.",
       impactScore: 0,
     });
   }

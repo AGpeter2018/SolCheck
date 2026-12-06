@@ -103,6 +103,12 @@ export interface OnChainMintInspection {
   extensions: Token2022ExtensionFinding[];
 }
 
+export type CanonicalStatus =
+  | "verified"
+  | "unverified"
+  | "impersonator_risk"
+  | "unavailable";
+
 export interface TokenCheckReport {
   address: string;
   name: string;
@@ -126,6 +132,8 @@ export interface TokenCheckReport {
   twitterHandle: string | null;
   telegramHandle: string | null;
   copycatWarning: CopycatWarning | null;
+  canonicalStatus: CanonicalStatus;
+  canonicalSource: "jupiter-verified-registry" | "coingecko-liquidity" | "unavailable";
   verdict: SafetyVerdict;
   safetyScore: number;
   confidenceScore: number;
