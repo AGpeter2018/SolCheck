@@ -56,6 +56,11 @@ This repository was initialized on `2026-11-21` (`0067035`) with a blank `create
 - **7-Day Pool OHLCV Trend Sparkline:** Summarizes 7-day price movement, highs/lows, and post-spike pullbacks from CoinGecko pool OHLCV candles.
 - **Solana Wallet Audit (`/wallet`):** Connects Phantom, Solflare, or Backpack (or scans any pasted Solana address) to audit SPL and Token-2022 holdings.
 - **Interactive Solana Blinks (`/api/actions/check`):** Generates shareable Solana Actions / Blinks with an in-app preview modal and 1-click X sharing.
+- **Confidence Score:** Shows how complete and reliable the data behind each token safety assessment is.
+- **Missing Checks:** Identifies unavailable security data so users know which checks could not be completed.
+- **Token-2022 Extension Analysis:** Detects extensions such as Permanent Delegate, Transfer Fees, Transfer Hooks and Non-Transferable restrictions.
+- **Canonical Mint Verification:** Uses Jupiter Tokens API v2 to identify potential fake or impersonating tokens through mint-address verification.
+- **Transaction Simulation:** Inspects unsigned Jupiter swap transactions and simulates execution through Solana RPC before wallet approval.
 
 ---
 
@@ -82,6 +87,10 @@ All market and on-chain data displayed in the app is attributed to **CoinGecko A
 2. **Jupiter Swap Quote Verification (`app/api/quote/route.ts`):** Queries Jupiter's quote API for `USDC -> Token` routes and compares execution price against CoinGecko spot price.
 3. **Wallet Scanner (`lib/solana-rpc.ts` & `app/wallet/page.tsx`):** Connects to Phantom, Solflare, or Backpack wallets (or scans any pasted Solana public address) via Solana JSON-RPC (`getBalance` and `getParsedTokenAccountsByOwner` for SPL + Token-2022 programs).
 4. **Solana Actions / Blinks (`app/api/actions/check/route.ts` & `app/actions.json/route.ts`):** Exposes a spec-compliant Solana Action endpoint with an interactive Blink preview modal.
+**On-Chain Security Verification:** Uses Solana RPC to independently verify mint/freeze authorities and Token-2022 extensions.
+**Token-2022 Analysis:** Identifies additional token permissions, fees and transfer restrictions.
+**Swap Transaction Simulation:** Simulates unsigned transactions without broadcasting them to the blockchain.
+**Token Identity Verification:** Uses Jupiter verification data to identify potential token impersonation. 
 
 ---
 
