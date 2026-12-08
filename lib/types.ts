@@ -182,6 +182,24 @@ export interface WalletScanResult {
   scannedAt: string;
 }
 
+export interface PersonalRiskProfile {
+  maxSwapUsd: number;
+  maxTokenExposurePct: number;
+  minSafetyScore: number;
+  maxSlippagePct: number;
+}
+
+export type PreSwapDecisionStatus = "PROCEED" | "REVIEW" | "STOP";
+
+export interface PreSwapDecision {
+  status: PreSwapDecisionStatus;
+  headline: string;
+  reasons: string[];
+  currentExposurePct: number | null;
+  projectedExposurePct: number | null;
+  portfolioTotalUsd: number | null;
+}
+
 export interface JupiterQuoteCheck {
   outputMint: string;
   usdAmount: number;

@@ -49,10 +49,12 @@ This repository was initialized on `2026-11-21` (`0067035`) with a blank `create
 
 ## Key Features
 
-- **Plain-English Safety Verdict (0–100):** Evaluates mint/freeze authorities, DEX pool liquidity & age, top-10 holder concentration, recent buy/sell flow, and CoinGecko GT score.
-- **3-Second Beginner Strip & Grounded Briefing:** Answers *"Can creator print more?"*, *"Can creator freeze wallet?"*, and *"Authentic mint?"* at a glance, plus an expandable 3-bullet beginner briefing (`/api/explain`).
-- **Live Jupiter Quote vs. CoinGecko Price Guard:** Compares live `USDC -> Token` Jupiter execution quotes against CoinGecko spot prices to catch high slippage or no-route traps before swapping.
-- **Fake / Copycat Token Detector:** Flags impersonator mints sharing popular Solana tickers (`SOL`, `USDC`, `JUP`, `BONK`, `WIF`, `PYTH`, `RAY`) or competing against 3x+ deeper-liquidity peers.
+- **Plain-English Safety Verdict (0–100) & Evidence-Backed Scoring:** Evaluates mint/freeze authorities, DEX pool liquidity & age, top-10 holder concentration, recent buy/sell flow, and CoinGecko GT score with `+/- pts` badges, **Confidence %**, explicit **Missing Checks**, and **Last Checked** timestamp.
+- **Token-2022 Security Analysis:** Inspects Solana mint accounts via JSON-RPC (`getAccountInfo`) to detect and explain `permanentDelegate`, `transferFeeConfig`, `transferHook`, `defaultAccountState`, and `nonTransferable` extensions.
+- **3-Second Beginner Strip & Grounded Briefing:** Answers *"Can creator print more?"*, *"Can creator freeze wallet?"*, and *"Canonical mint?"* at a glance, plus an expandable 3-bullet beginner briefing (`/api/explain`).
+- **Live Jupiter Quote Guard & Unsigned Swap Tx Simulation:** Compares live `USDC -> Token` Jupiter quotes against CoinGecko spot prices, decodes unsigned `VersionedTransaction` programs, and runs Solana RPC `simulateTransaction` (`/api/simulate-swap`).
+- **Personal Risk Profile, Portfolio Exposure Engine & Pre-Swap Decision (`PROCEED` / `REVIEW` / `STOP`):** Lets users set custom trading/exposure limits, analyzes their Solana wallet holdings to compute projected token concentration after the swap, and combines all checks into an actionable decision.
+- **Canonical Mint & Copycat Detector:** Verifies exact mints via Jupiter Tokens API v2 (`lib/jupiter.ts`) and flags impersonators sharing popular Solana tickers or competing against deeper-liquidity peers.
 - **7-Day Pool OHLCV Trend Sparkline:** Summarizes 7-day price movement, highs/lows, and post-spike pullbacks from CoinGecko pool OHLCV candles.
 - **Solana Wallet Audit (`/wallet`):** Connects Phantom, Solflare, or Backpack (or scans any pasted Solana address) to audit SPL and Token-2022 holdings.
 - **Interactive Solana Blinks (`/api/actions/check`):** Generates shareable Solana Actions / Blinks with an in-app preview modal and 1-click X sharing.
@@ -83,14 +85,11 @@ All market and on-chain data displayed in the app is attributed to **CoinGecko A
 
 ## How Solana is Used
 
-1. **Solana On-Chain Token & Pool Analysis:** Evaluates SPL and Token-2022 mints on Solana mainnet, checking mint/freeze authority flags, pool creation age, DEX reserve depth, and constant-product swap impact.
-2. **Jupiter Swap Quote Verification (`app/api/quote/route.ts`):** Queries Jupiter's quote API for `USDC -> Token` routes and compares execution price against CoinGecko spot price.
-3. **Wallet Scanner (`lib/solana-rpc.ts` & `app/wallet/page.tsx`):** Connects to Phantom, Solflare, or Backpack wallets (or scans any pasted Solana public address) via Solana JSON-RPC (`getBalance` and `getParsedTokenAccountsByOwner` for SPL + Token-2022 programs).
-4. **Solana Actions / Blinks (`app/api/actions/check/route.ts` & `app/actions.json/route.ts`):** Exposes a spec-compliant Solana Action endpoint with an interactive Blink preview modal.
-**On-Chain Security Verification:** Uses Solana RPC to independently verify mint/freeze authorities and Token-2022 extensions.
-**Token-2022 Analysis:** Identifies additional token permissions, fees and transfer restrictions.
-**Swap Transaction Simulation:** Simulates unsigned transactions without broadcasting them to the blockchain.
-**Token Identity Verification:** Uses Jupiter verification data to identify potential token impersonation. 
+1. **On-Chain Mint & Token-2022 Security Verification (`lib/solana-rpc.ts`):** Calls Solana JSON-RPC `getAccountInfo` (`jsonParsed`) on mainnet mints to independently verify `mintAuthority` / `freezeAuthority`, distinguish SPL Token vs. Token-2022 programs, and analyze Token-2022 extensions (`permanentDelegate`, `transferFeeConfig`, `transferHook`, `defaultAccountState`, `nonTransferable`).
+2. **Unsigned Swap Transaction Inspection & Simulation (`app/api/simulate-swap/route.ts`):** Builds unsigned Jupiter `VersionedTransaction` swaps, decodes invoked Solana programs (`Jupiter v6`, `ComputeBudget`, `SPL Token`, `Token-2022`, `Raydium`, `Orca`, `Meteora`), and runs Solana RPC `simulateTransaction` (`sigVerify: false`) without broadcasting.
+3. **Canonical Mint & Quote Verification (`lib/jupiter.ts` & `app/api/quote/route.ts`):** Queries Jupiter Tokens API v2 to verify canonical mints and catch impersonators, and compares live `USDC -> Token` swap quotes against CoinGecko spot prices.
+4. **Wallet Scanner & Portfolio Exposure (`lib/solana-rpc.ts`, `app/wallet/page.tsx`, `components/PreSwapGuardPanel.tsx`):** Connects to Phantom, Solflare, or Backpack (or scans any pasted Solana address) via `getBalance` and `getParsedTokenAccountsByOwner` (SPL + Token-2022) to audit holdings and compute projected portfolio exposure before swapping.
+5. **Solana Actions / Blinks (`app/api/actions/check/route.ts` & `app/actions.json/route.ts`):** Exposes a spec-compliant Solana Action endpoint with an interactive Blink preview modal.
 
 ---
 

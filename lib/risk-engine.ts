@@ -4,13 +4,24 @@ import type {
   CanonicalStatus,
   CopycatWarning,
   HolderDistribution,
+  PersonalRiskProfile,
   PoolSummary,
+  PreSwapDecision,
+  PreSwapDecisionStatus,
   RiskSignal,
   SafetyVerdict,
   SwapSimulation,
   Token2022ExtensionFinding,
   TradeFlowSummary,
+  WalletScanResult,
 } from "./types";
+
+export const DEFAULT_RISK_PROFILE: PersonalRiskProfile = {
+  maxSwapUsd: 500,
+  maxTokenExposurePct: 25,
+  minSafetyScore: 65,
+  maxSlippagePct: 2.0,
+};
 
 export function parseBoolAuthority(val: unknown): boolean | null {
   if (typeof val === "boolean") return val;
@@ -559,5 +570,133 @@ export function simulateSwapImpact(
     estimatedImpactPct: impactPct,
     riskLabel: "High Slippage",
     plainEnglish: `Warning: A ${formatUsdCompact(safeSwap)} trade is too large for this pool (~${impactPct.toFixed(1)}% estimated slippage). You will lose significant value on entry/exit.`,
+  };
+}
+
+export function evaluatePreSwapDecision(params: {
+  tokenAddress: string;
+  tokenSymbol: string;
+  safetyScore: number;
+  verdict: SafetyVerdict;
+  hasCopycatWarning: boolean;
+  swapUsd: number;
+  estimatedSlippagePct: number;
+  profile: PersonalRiskProfile;
+  walletScan: WalletScanResult | null;
+  txSimulationStatus?: "passed" | "failed" | "rpc_unavailable" | null;
+}): PreSwapDecision {
+  const {
+    tokenAddress,
+    tokenSymbol,
+    safetyScore,
+    verdict,
+    hasCopycatWarning,
+    swapUsd,
+    estimatedSlippagePct,
+    profile,
+    walletScan,
+    txSimulationStatus,
+  } = params;
+
+  let currentExposurePct: number | null = null;
+  let projectedExposurePct: number | null = null;
+  const portfolioTotalUsd = walletScan ? walletScan.totalUsdValue : null;
+
+  if (walletScan && walletScan.totalUsdValue > 0) {
+    const existingHolding = walletScan.holdings.find(
+      (h) => h.mint === tokenAddress
+    );
+    const existingUsd = existingHolding?.valueUsd ?? 0;
+    currentExposurePct = (existingUsd / walletScan.totalUsdValue) * 100;
+    projectedExposurePct =
+      ((existingUsd + swapUsd) / (walletScan.totalUsdValue + swapUsd)) * 100;
+  }
+
+  const stopReasons: string[] = [];
+  const reviewReasons: string[] = [];
+
+  if (hasCopycatWarning) {
+    stopReasons.push(
+      `${tokenSymbol} triggered a copycat/impersonator warning.`
+    );
+  }
+  if (verdict === "HIGH_RISK") {
+    stopReasons.push(
+      `Token safety verdict is HIGH RISK (${safetyScore}/100).`
+    );
+  }
+  if (safetyScore < profile.minSafetyScore) {
+    stopReasons.push(
+      `Safety score (${safetyScore}/100) is below your personal minimum (${profile.minSafetyScore}/100).`
+    );
+  }
+  if (estimatedSlippagePct > profile.maxSlippagePct * 2) {
+    stopReasons.push(
+      `Estimated slippage (${estimatedSlippagePct.toFixed(2)}%) is more than double your ${profile.maxSlippagePct}% limit.`
+    );
+  }
+  if (txSimulationStatus === "failed") {
+    stopReasons.push(
+      "On-chain transaction simulation reported an execution error."
+    );
+  }
+
+  if (verdict === "CAUTION" && stopReasons.length === 0) {
+    reviewReasons.push(
+      `Token safety verdict is CAUTION (${safetyScore}/100).`
+    );
+  }
+  if (swapUsd > profile.maxSwapUsd) {
+    reviewReasons.push(
+      `Swap size (${formatUsdCompact(swapUsd)}) exceeds your ${formatUsdCompact(profile.maxSwapUsd)} per-trade limit.`
+    );
+  }
+  if (
+    estimatedSlippagePct > profile.maxSlippagePct &&
+    estimatedSlippagePct <= profile.maxSlippagePct * 2
+  ) {
+    reviewReasons.push(
+      `Estimated slippage (${estimatedSlippagePct.toFixed(2)}%) exceeds your ${profile.maxSlippagePct}% limit.`
+    );
+  }
+  if (
+    projectedExposurePct !== null &&
+    projectedExposurePct > profile.maxTokenExposurePct
+  ) {
+    reviewReasons.push(
+      `This swap would raise your ${tokenSymbol} portfolio exposure from ${currentExposurePct?.toFixed(1)}% to ${projectedExposurePct.toFixed(1)}% (above your ${profile.maxTokenExposurePct}% limit).`
+    );
+  }
+
+  let status: PreSwapDecisionStatus = "PROCEED";
+  let headline = `Proceed: ${formatUsdCompact(swapUsd)} ${tokenSymbol} swap fits your personal risk profile`;
+  let reasons: string[] = [
+    `Safety score (${safetyScore}/100) meets your ${profile.minSafetyScore}+ threshold.`,
+    `Trade size (${formatUsdCompact(swapUsd)}) and slippage (~${estimatedSlippagePct.toFixed(2)}%) are within your limits.`,
+  ];
+
+  if (projectedExposurePct !== null) {
+    reasons.push(
+      `Projected ${tokenSymbol} exposure (${projectedExposurePct.toFixed(1)}%) stays within your ${profile.maxTokenExposurePct}% cap.`
+    );
+  }
+
+  if (stopReasons.length > 0) {
+    status = "STOP";
+    headline = `Stop: This ${tokenSymbol} swap violates critical safety or personal risk rules`;
+    reasons = [...stopReasons, ...reviewReasons];
+  } else if (reviewReasons.length > 0) {
+    status = "REVIEW";
+    headline = `Review: Swap exceeds one or more of your personal risk limits`;
+    reasons = reviewReasons;
+  }
+
+  return {
+    status,
+    headline,
+    reasons,
+    currentExposurePct,
+    projectedExposurePct,
+    portfolioTotalUsd,
   };
 }

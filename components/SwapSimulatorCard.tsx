@@ -13,6 +13,7 @@ import {
 import { formatUsdCompact } from "@/lib/client-utils";
 import { simulateSwapImpact } from "@/lib/risk-engine";
 import type { JupiterQuoteCheck, TokenCheckReport } from "@/lib/types";
+import { PreSwapGuardPanel } from "./PreSwapGuardPanel";
 
 interface SwapSimulatorCardProps {
   report: TokenCheckReport;
@@ -409,6 +410,15 @@ export function SwapSimulatorCard({ report }: SwapSimulatorCardProps) {
           )}
         </div>
       )}
+
+      <PreSwapGuardPanel
+        report={report}
+        swapUsd={swapUsd}
+        estimatedSlippagePct={
+          quote?.jupiterPriceImpactPct ?? simulation.estimatedImpactPct
+        }
+        txSimulationStatus={txSimResult?.simulation.status ?? null}
+      />
     </div>
   );
 }

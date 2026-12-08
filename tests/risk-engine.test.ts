@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeRiskAssessment, parseBoolAuthority, simulateSwapImpact } from "../lib/risk-engine";
+import {
+  computeRiskAssessment,
+  DEFAULT_RISK_PROFILE,
+  evaluatePreSwapDecision,
+  parseBoolAuthority,
+  simulateSwapImpact,
+} from "../lib/risk-engine";
 import type { HolderDistribution, PoolSummary, TradeFlowSummary } from "../lib/types";
 
 const healthyPool: PoolSummary = {
@@ -203,4 +209,60 @@ test("computeRiskAssessment flags dangerous Token-2022 extensions", () => {
   assert.ok(
     result.signals.some((s) => s.id === "token2022-permanentDelegate" && s.impactScore === -25)
   );
+});
+
+test("evaluatePreSwapDecision returns PROCEED, REVIEW, and STOP based on profile and exposure", () => {
+  const safeDecision = evaluatePreSwapDecision({
+    tokenAddress: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    tokenSymbol: "JUP",
+    safetyScore: 90,
+    verdict: "SAFE",
+    hasCopycatWarning: false,
+    swapUsd: 200,
+    estimatedSlippagePct: 0.2,
+    profile: DEFAULT_RISK_PROFILE,
+    walletScan: {
+      walletAddress: "11111111111111111111111111111111",
+      solBalance: 5,
+      solValueUsd: 1000,
+      totalUsdValue: 2000,
+      holdings: [],
+      scannedAt: new Date().toISOString(),
+    },
+    txSimulationStatus: "passed",
+  });
+  assert.equal(safeDecision.status, "PROCEED");
+
+  const reviewDecision = evaluatePreSwapDecision({
+    tokenAddress: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    tokenSymbol: "JUP",
+    safetyScore: 90,
+    verdict: "SAFE",
+    hasCopycatWarning: false,
+    swapUsd: 400,
+    estimatedSlippagePct: 0.2,
+    profile: { ...DEFAULT_RISK_PROFILE, maxTokenExposurePct: 15 },
+    walletScan: {
+      walletAddress: "11111111111111111111111111111111",
+      solBalance: 5,
+      solValueUsd: 1000,
+      totalUsdValue: 1000,
+      holdings: [],
+      scannedAt: new Date().toISOString(),
+    },
+  });
+  assert.equal(reviewDecision.status, "REVIEW");
+
+  const stopDecision = evaluatePreSwapDecision({
+    tokenAddress: "FakeMint11111111111111111111111111111111111",
+    tokenSymbol: "JUP",
+    safetyScore: 40,
+    verdict: "HIGH_RISK",
+    hasCopycatWarning: true,
+    swapUsd: 100,
+    estimatedSlippagePct: 0.5,
+    profile: DEFAULT_RISK_PROFILE,
+    walletScan: null,
+  });
+  assert.equal(stopDecision.status, "STOP");
 });
