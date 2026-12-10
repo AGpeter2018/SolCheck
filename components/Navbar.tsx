@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ShieldCheck, Wallet } from "@/components/Icons";
+import { ThemeToggle } from "./ThemeToggle";
 
 interface NavbarProps {
   active?: "checker" | "wallet";
@@ -45,6 +46,7 @@ export function Navbar({ active = "checker" }: NavbarProps) {
             <Wallet className="h-3.5 w-3.5 shrink-0 hidden min-[370px]:block" />
             <span>Wallet Audit</span>
           </Link>
+          <ThemeToggle />
         </nav>
       </div>
     </header>

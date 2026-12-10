@@ -44,6 +44,8 @@ This repository was initialized on `2026-11-21` (`0067035`) with a blank `create
   - Added transparent `+/- pts` signal badges, `confidenceScore` (%), explicit `missingChecks` reporting, and `checkedAt` timestamps.
   - Added canonical mint verification via Jupiter Tokens API v2 (`lib/jupiter.ts`) to flag unverified ticker impersonators.
   - Added unsigned swap transaction inspection & Solana RPC `simulateTransaction` (`app/api/simulate-swap/route.ts`) inside `SwapSimulatorCard.tsx`.
+- **2026-12-11 — Dark and Light mode:**
+  - Added dark and light mode toggle across all pages.  
 
 ---
 
@@ -63,6 +65,7 @@ This repository was initialized on `2026-11-21` (`0067035`) with a blank `create
 - **Token-2022 Extension Analysis:** Detects extensions such as Permanent Delegate, Transfer Fees, Transfer Hooks and Non-Transferable restrictions.
 - **Canonical Mint Verification:** Uses Jupiter Tokens API v2 to identify potential fake or impersonating tokens through mint-address verification.
 - **Transaction Simulation:** Inspects unsigned Jupiter swap transactions and simulates execution through Solana RPC before wallet approval.
+- **Dark and Light mode:** Added dark and light mode toggle across all pages. 
 
 ---
 
