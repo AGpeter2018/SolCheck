@@ -600,16 +600,104 @@ export function evaluatePreSwapDecision(params: {
 
   let currentExposurePct: number | null = null;
   let projectedExposurePct: number | null = null;
+  let highRiskExposurePct: number | null = null;
+  let topHoldingSymbol: string | null = null;
+  let topHoldingPct: number | null = null;
+  let diversificationLabel: PreSwapDecision["diversificationLabel"] = null;
+  let unpricedHoldingsCount = 0;
+  let isStaleWalletScan = false;
+  const dataWarnings: string[] = [];
+
   const portfolioTotalUsd = walletScan ? walletScan.totalUsdValue : null;
 
-  if (walletScan && walletScan.totalUsdValue > 0) {
-    const existingHolding = walletScan.holdings.find(
-      (h) => h.mint === tokenAddress
-    );
-    const existingUsd = existingHolding?.valueUsd ?? 0;
-    currentExposurePct = (existingUsd / walletScan.totalUsdValue) * 100;
-    projectedExposurePct =
-      ((existingUsd + swapUsd) / (walletScan.totalUsdValue + swapUsd)) * 100;
+  if (walletScan) {
+    const scanAgeMs = Date.now() - Date.parse(walletScan.scannedAt);
+    if (Number.isFinite(scanAgeMs) && scanAgeMs > 10 * 60_000) {
+      isStaleWalletScan = true;
+      dataWarnings.push(
+        "Wallet scan is over 10 minutes old — refresh exposure before swapping."
+      );
+    }
+
+    unpricedHoldingsCount = walletScan.holdings.filter(
+      (h) => h.priceUsd === null || h.valueUsd === null
+    ).length;
+    if (unpricedHoldingsCount > 0) {
+      dataWarnings.push(
+        `${unpricedHoldingsCount} wallet token${unpricedHoldingsCount > 1 ? "s" : ""} lack live USD pricing and are excluded from total value.`
+      );
+    }
+
+    if (walletScan.totalUsdValue > 0) {
+      const existingHolding = walletScan.holdings.find(
+        (h) => h.mint === tokenAddress
+      );
+      const existingUsd = existingHolding?.valueUsd ?? 0;
+      // Post-swap portfolio total stays constant when funded from existing wallet balance
+      const postSwapTotalUsd = Math.max(
+        walletScan.totalUsdValue,
+        existingUsd + swapUsd
+      );
+
+      currentExposurePct = (existingUsd / walletScan.totalUsdValue) * 100;
+      projectedExposurePct =
+        ((existingUsd + swapUsd) / postSwapTotalUsd) * 100;
+
+      // Aggregate high-risk / thin-liquidity asset exposure
+      let highRiskUsd = walletScan.holdings
+        .filter(
+          (h) =>
+            h.mint !== tokenAddress &&
+            (h.reserveUsd === null || h.reserveUsd < 25_000)
+        )
+        .reduce((sum, h) => sum + (h.valueUsd ?? 0), 0);
+
+      const targetIsHighRisk =
+        verdict === "HIGH_RISK" ||
+        hasCopycatWarning ||
+        (existingHolding !== undefined &&
+          (existingHolding.reserveUsd === null ||
+            existingHolding.reserveUsd < 25_000));
+      if (targetIsHighRisk) {
+        highRiskUsd += existingUsd + swapUsd;
+      }
+      highRiskExposurePct = Math.min(
+        100,
+        (highRiskUsd / postSwapTotalUsd) * 100
+      );
+
+      // Portfolio concentration analysis across SOL + SPL holdings post-swap
+      const buckets: Array<{ symbol: string; usd: number }> = [];
+      if (walletScan.solValueUsd !== null && walletScan.solValueUsd > 0) {
+        buckets.push({ symbol: "SOL", usd: walletScan.solValueUsd });
+      }
+      let targetIncluded = false;
+      for (const h of walletScan.holdings) {
+        const isTarget = h.mint === tokenAddress;
+        const usd = isTarget ? (h.valueUsd ?? 0) + swapUsd : (h.valueUsd ?? 0);
+        if (isTarget) targetIncluded = true;
+        if (usd > 0) {
+          buckets.push({ symbol: h.symbol || "SPL", usd });
+        }
+      }
+      if (!targetIncluded && swapUsd > 0) {
+        buckets.push({ symbol: tokenSymbol, usd: swapUsd });
+      }
+      buckets.sort((a, b) => b.usd - a.usd);
+      if (buckets.length > 0) {
+        topHoldingSymbol = buckets[0].symbol;
+        topHoldingPct = Math.min(
+          100,
+          (buckets[0].usd / postSwapTotalUsd) * 100
+        );
+        diversificationLabel =
+          topHoldingPct >= 60
+            ? "Concentrated"
+            : topHoldingPct >= 35
+              ? "Moderate Concentration"
+              : "Well-Diversified";
+      }
+    }
   }
 
   const stopReasons: string[] = [];
@@ -667,6 +755,14 @@ export function evaluatePreSwapDecision(params: {
       `This swap would raise your ${tokenSymbol} portfolio exposure from ${currentExposurePct?.toFixed(1)}% to ${projectedExposurePct.toFixed(1)}% (above your ${profile.maxTokenExposurePct}% limit).`
     );
   }
+  if (highRiskExposurePct !== null && highRiskExposurePct > 40) {
+    reviewReasons.push(
+      `Aggregate high-risk / thin-liquidity exposure would reach ${highRiskExposurePct.toFixed(1)}% of your portfolio.`
+    );
+  }
+  if (isStaleWalletScan || unpricedHoldingsCount > 0) {
+    reviewReasons.push(...dataWarnings);
+  }
 
   let status: PreSwapDecisionStatus = "PROCEED";
   let headline = `Proceed: ${formatUsdCompact(swapUsd)} ${tokenSymbol} swap fits your personal risk profile`;
@@ -698,5 +794,12 @@ export function evaluatePreSwapDecision(params: {
     currentExposurePct,
     projectedExposurePct,
     portfolioTotalUsd,
+    highRiskExposurePct,
+    topHoldingSymbol,
+    topHoldingPct,
+    diversificationLabel,
+    unpricedHoldingsCount,
+    isStaleWalletScan,
+    dataWarnings,
   };
 }

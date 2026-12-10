@@ -198,6 +198,13 @@ export interface PreSwapDecision {
   currentExposurePct: number | null;
   projectedExposurePct: number | null;
   portfolioTotalUsd: number | null;
+  highRiskExposurePct: number | null;
+  topHoldingSymbol: string | null;
+  topHoldingPct: number | null;
+  diversificationLabel: "Well-Diversified" | "Moderate Concentration" | "Concentrated" | null;
+  unpricedHoldingsCount: number;
+  isStaleWalletScan: boolean;
+  dataWarnings: string[];
 }
 
 export interface JupiterQuoteCheck {

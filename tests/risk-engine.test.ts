@@ -266,3 +266,56 @@ test("evaluatePreSwapDecision returns PROCEED, REVIEW, and STOP based on profile
   });
   assert.equal(stopDecision.status, "STOP");
 });
+
+test("evaluatePreSwapDecision computes post-swap exposure, high-risk aggregate, concentration, and stale/unpriced warnings", () => {
+  const staleTime = new Date(Date.now() - 20 * 60_000).toISOString();
+  const decision = evaluatePreSwapDecision({
+    tokenAddress: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    tokenSymbol: "JUP",
+    safetyScore: 90,
+    verdict: "SAFE",
+    hasCopycatWarning: false,
+    swapUsd: 200,
+    estimatedSlippagePct: 0.2,
+    profile: DEFAULT_RISK_PROFILE,
+    walletScan: {
+      walletAddress: "11111111111111111111111111111111",
+      solBalance: 2,
+      solValueUsd: 400,
+      totalUsdValue: 1000,
+      holdings: [
+        {
+          mint: "ThinToken1111111111111111111111111111111111",
+          amount: 100,
+          decimals: 6,
+          symbol: "THIN",
+          name: "Thin Token",
+          imageUrl: null,
+          priceUsd: 5,
+          valueUsd: 500,
+          reserveUsd: 5_000,
+        },
+        {
+          mint: "Unpriced11111111111111111111111111111111111",
+          amount: 50,
+          decimals: 6,
+          symbol: "UNP",
+          name: "Unpriced",
+          imageUrl: null,
+          priceUsd: null,
+          valueUsd: null,
+          reserveUsd: null,
+        },
+      ],
+      scannedAt: staleTime,
+    },
+  });
+
+  assert.equal(decision.projectedExposurePct, 20);
+  assert.equal(decision.highRiskExposurePct, 50);
+  assert.equal(decision.topHoldingSymbol, "THIN");
+  assert.equal(decision.diversificationLabel, "Moderate Concentration");
+  assert.equal(decision.unpricedHoldingsCount, 1);
+  assert.equal(decision.isStaleWalletScan, true);
+  assert.equal(decision.status, "REVIEW");
+});

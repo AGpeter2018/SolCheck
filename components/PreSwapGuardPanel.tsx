@@ -189,7 +189,7 @@ export function PreSwapGuardPanel({
             e.preventDefault();
             void scanWallet(walletInput);
           }}
-          className="flex items-center gap-2"
+          className="flex w-full lg:w-auto items-center gap-2"
         >
           <Wallet className="h-3.5 w-3.5 text-slate-400 shrink-0" />
           <input
@@ -197,7 +197,7 @@ export function PreSwapGuardPanel({
             value={walletInput}
             onChange={(e) => setWalletInput(e.target.value)}
             placeholder="Solana wallet for exposure check..."
-            className="w-48 sm:w-56 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+            className="min-w-0 flex-1 lg:w-56 lg:flex-none rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
           />
           <button
             type="submit"
@@ -363,6 +363,33 @@ export function PreSwapGuardPanel({
                   width: `${Math.min(100, decision.projectedExposurePct)}%`,
                 }}
               />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+              {decision.highRiskExposurePct !== null && (
+                <span>
+                  High-Risk / Thin-Liq Exposure:{" "}
+                  <strong
+                    className={
+                      decision.highRiskExposurePct > 40
+                        ? "text-rose-600"
+                        : "text-slate-700"
+                    }
+                  >
+                    {decision.highRiskExposurePct.toFixed(1)}%
+                  </strong>
+                </span>
+              )}
+              {decision.diversificationLabel && decision.topHoldingSymbol && (
+                <span>
+                  Concentration:{" "}
+                  <strong className="text-slate-700">
+                    {decision.diversificationLabel}
+                  </strong>{" "}
+                  (Top: {decision.topHoldingSymbol}{" "}
+                  {decision.topHoldingPct?.toFixed(1)}%)
+                </span>
+              )}
             </div>
           </div>
         )}
