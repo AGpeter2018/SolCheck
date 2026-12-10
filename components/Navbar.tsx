@@ -15,7 +15,7 @@ export function Navbar({ active = "checker" }: NavbarProps) {
             <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
           <div className="flex items-center min-w-0">
-            <span className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
+            <span className="hidden md:inline-block text-sm sm:text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
               SolCheck
             </span>
             <span className="hidden md:inline-block ml-2 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 whitespace-nowrap">
